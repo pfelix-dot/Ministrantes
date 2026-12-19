@@ -1,0 +1,187 @@
+// COUCHE D'ACCÈS AUX DONNÉES — le seul module que les écrans ont le droit d'importer.
+//
+// Aujourd'hui, elle appelle un backend simulé (./mock/server.js) qui tourne dans le navigateur.
+// Le jour où l'hébergement sera choisi, il suffira de remplacer `transport` par un appel
+// HTTP (fetch vers /api/<route>) : les écrans ne changent pas.
+
+import { routes, ApiError } from './mock/server.js';
+import { reset as resetMock } from './mock/db.js';
+
+export { ApiError };
+export const MODE_ESQUISSE = true;
+
+const CLE_TOKEN = 'session:token';
+const CLE_CACHE = 'cache:fiches';
+
+// ---------------------------------------------------------------- transport
+
+async function transportMock(route, token, params) {
+  await new Promise((r) => setTimeout(r, 60)); // petite latence pour simuler le réseau
+  // Le faux serveur tourne dans le navigateur : on simule la coupure réseau pour tester le hors-ligne.
+  if (!navigator.onLine) throw new ApiError(0, 'Pas de connexion internet.');
+  const fn = routes[route];
+  if (!fn) throw new ApiError(404, 'Route inconnue : ' + route);
+  // Copie profonde : l'écran ne doit jamais manipuler directement la « base ».
+  return structuredClone(fn(token, structuredClone(params ?? {})));
+}
+
+/* Exemple de transport réel, à activer plus tard :
+async function transportHttp(route, token, params) {
+  const r = await fetch('/api/' + route, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+    body: JSON.stringify(params ?? {}),
+    credentials: 'same-origin',
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(r.status, data.message ?? 'Erreur serveur');
+  return data;
+}
+*/
+
+const transport = transportMock;
+
+function token() {
+  return sessionStorage.getItem(CLE_TOKEN);
+}
+
+async function appel(route, params) {
+  try {
+    return await transport(route, token(), params);
+  } catch (e) {
+    if (e.status === 401 && route !== 'auth.login' && route !== 'auth.totp') {
+      viderSession();
+      location.hash = '#/connexion';
+    }
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------- cache hors ligne
+// Uniquement pour les rôles servant et parent, et uniquement LEURS fiches.
+// Vidé à la déconnexion.
+
+function lireCache() {
+  try { return JSON.parse(localStorage.getItem(CLE_CACHE)) ?? {}; } catch { return {}; }
+}
+function ecrireCache(id, data) {
+  const c = lireCache();
+  c[id] = { data, le: new Date().toISOString() };
+  localStorage.setItem(CLE_CACHE, JSON.stringify(c));
+}
+
+function viderSession() {
+  sessionStorage.removeItem(CLE_TOKEN);
+  localStorage.removeItem(CLE_CACHE);
+  sessionStorage.removeItem('session:user');
+}
+
+// ---------------------------------------------------------------- API publique
+
+export const auth = {
+  async connexion(identifiant, motDePasse) {
+    const r = await appel('auth.login', { identifiant, motDePasse });
+    sessionStorage.setItem(CLE_TOKEN, r.token);
+    return { mfaRequis: r.mfaRequis };
+  },
+  verifierTotp: (code) => appel('auth.totp', { code }),
+  async moi() {
+    if (!token()) return null;
+    try {
+      const u = await appel('auth.moi');
+      sessionStorage.setItem('session:user', JSON.stringify(u));
+      return u;
+    } catch (e) {
+      // Hors ligne : on garde l'utilisateur connu pour afficher la fiche en cache.
+      if (!navigator.onLine) return JSON.parse(sessionStorage.getItem('session:user') ?? 'null');
+      return null;
+    }
+  },
+  async deconnexion() {
+    try { await appel('auth.deconnexion'); } finally { viderSession(); }
+  },
+  aUneSession: () => !!token(),
+};
+
+export const invitations = {
+  verifier: (code) => appel('invitations.verifier', { code }),
+  async utiliser({ code, email, motDePasse, consentement }) {
+    const r = await appel('invitations.utiliser', { code, email, motDePasse, consentement });
+    if (r.token) sessionStorage.setItem(CLE_TOKEN, r.token);
+    return r;
+  },
+  creer: (servantId) => appel('invitations.creer', { servantId }),
+};
+
+export const servants = {
+  lister: (filtres) => appel('servants.lister', filtres),
+  async mesFiches() {
+    try {
+      const liste = await appel('servants.mesFiches');
+      ecrireCache('__liste', liste);
+      return liste;
+    } catch (e) {
+      const c = !navigator.onLine && lireCache().__liste;
+      if (c) return c.data;
+      throw e;
+    }
+  },
+  async fiche(id, { role, servantId } = {}) {
+    // Hors ligne : seulement les enfants du parent, ou SA propre fiche pour un servant
+    // (un servant qui a les droits d'animateur ne garde jamais la fiche des autres).
+    const garderHorsLigne = role === 'parent' || (role === 'servant' && id === servantId);
+    try {
+      const f = await appel('servants.fiche', { id });
+      if (garderHorsLigne) ecrireCache(id, f);
+      return f;
+    } catch (e) {
+      const c = garderHorsLigne && !navigator.onLine && lireCache()[id];
+      if (c) return { ...c.data, horsLigne: c.le };
+      throw e;
+    }
+  },
+  creer: (donnees) => appel('servants.creer', donnees),
+  arreter: (id, date) => appel('servants.arreter', { id, date }),
+  reprendre: (id) => appel('servants.reprendre', { id }),
+  changerLieu: (id, lieu) => appel('servants.changerLieu', { id, lieu }),
+};
+
+export const acquis = {
+  valider: (servantId, competenceId) => appel('acquis.valider', { servantId, competenceId }),
+  annuler: (servantId, competenceId) => appel('acquis.annuler', { servantId, competenceId }),
+  remettreGrade: (servantId, gradeId) => appel('grades.remettre', { servantId, gradeId }),
+  insignesARemettre: (lieu) => appel('grades.aRemettre', { lieu }),
+  remettreListe: (servantIds) => appel('grades.remettreListe', { servantIds }),
+};
+
+export const comptesServant = {
+  creer: (servantId) => appel('comptesServant.creer', { servantId }),
+};
+
+export const consentement = {
+  modifier: (servantId, donne) => appel('consentement.modifier', { servantId, donne }),
+};
+
+export const demandes = {
+  creer: (servantId, type) => appel('demandes.creer', { servantId, type }),
+  lister: () => appel('demandes.lister'),
+};
+
+export const admin = {
+  stats: () => appel('admin.stats'),
+  comptes: () => appel('admin.comptes'),
+  inviterAnimateur: (email, nom) => appel('admin.inviterAnimateur', { email, nom }),
+  comptesServants: () => appel('admin.comptesServants'),
+  droitsAnimateur: (userId, actif) => appel('admin.droitsAnimateur', { userId, actif }),
+  basculerCompte: (userId) => appel('admin.basculerCompte', { userId }),
+  journal: (action) => appel('admin.journal', { action }),
+  conservation: () => appel('admin.conservation'),
+  exporterFiche: (servantId, demandeId) => appel('admin.exporterFiche', { servantId, demandeId }),
+  supprimerFiche: (servantId, demandeId, motif) => appel('admin.supprimerFiche', { servantId, demandeId, motif }),
+};
+
+/** Esquisse uniquement : remet la base fictive dans son état initial. */
+export function reinitialiserDemo() {
+  viderSession();
+  resetMock();
+}

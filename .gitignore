@@ -1,0 +1,24 @@
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Données réelles, exports et sauvegardes : JAMAIS dans le dépôt
+export-fiche-*.json
+exports/
+*.sql
+*.sqlite
+*.db
+*.dump
+
+# Documents sources de la paroisse (livrets, manuel) : gardés hors dépôt
+*.pdf
+
+# Divers
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
