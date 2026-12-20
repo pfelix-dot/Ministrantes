@@ -12,6 +12,7 @@
 - Libellés des critères : relecture éditoriale (orthographe, « & » → « et », minuscules, phrases complètes) via `CORRECTIONS` dans `scripts/referentiel/generer.py` ; les identifiants ne changent pas.
 - Progression : un grade dont toutes les étapes sont validées ne bloque plus l'enfant ; l'objectif passe au grade suivant (étapes déjà validables). La remise du grade (insigne) reste faite par l'équipe : écran **Insignes à remettre** (`#/animateur/insignes`, routes `grades.aRemettre` / `grades.remettreListe`) qui n'affiche que le plus haut grade terminé de chaque enfant ; « Tout a été remis » enregistre les remises (grades inférieurs compris) et vide la liste.
 - Tests des règles d'accès : `tests/regles-acces.html` (navigateur, 125 cas). Tout ajout de route = ajouter des cas.
+- Affichage adapté à la largeur d'écran (CSS uniquement) : au-delà de 820 px, barre d'onglets ; jusqu'à 820 px, barre fixe en bas pour les familles (parent, servant·e), et pour l'équipe un bouton « ☰ Menu » qui affiche la page en cours et, ouvert, tous les onglets en grille sur 2 colonnes, sans défilement (`navigation()` dans `js/app.js`). Jusqu'à 640 px, les tableaux `.tableau` deviennent des cartes « titre de colonne : valeur » (`etiqueterTableaux()` dans `js/ui.js` recopie les `<th>`) : pas de défilement horizontal.
 - CSP stricte : pas de script ni de style inline (utiliser des classes ; largeurs dynamiques via `style.setProperty`).
 
 ## 1. Le projet

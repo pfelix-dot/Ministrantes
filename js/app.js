@@ -2,7 +2,7 @@
 // Rappel : le vrai contrôle d'accès est fait par le serveur (voir js/api/mock/server.js).
 
 import { auth, MODE_ESQUISSE, reinitialiserDemo } from './api/index.js';
-import { html, ROLES, appliquerProgressions, erreur, icone } from './ui.js';
+import { html, ROLES, appliquerProgressions, etiqueterTableaux, erreur, icone } from './ui.js';
 
 import * as connexion from './views/connexion.js';
 import * as invitation from './views/invitation.js';
@@ -46,13 +46,13 @@ const NAV = {
   parent: [['#/parent', 'Mes enfants', 'enfants'], ['#/invitation', 'Ajouter', 'plus'], ['#/manuel', 'Manuel', 'livre']],
   animateur: [['#/animateur', 'Servants & servantes', 'liste'], ['#/animateur/nouveau', 'Nouvelle fiche', 'plus'], ['#/animateur/insignes', 'Insignes à remettre', 'cadeau'], ['#/manuel', 'Manuel', 'livre']],
   admin: [
-    ['#/admin', 'Tableau de bord'],
-    ['#/animateur', 'Fiches'],
-    ['#/animateur/insignes', 'Insignes'],
-    ['#/admin/comptes', 'Équipe'],
-    ['#/admin/referentiels', 'Référentiels'],
-    ['#/admin/demandes', 'Demandes RGPD'],
-    ['#/admin/journal', 'Journal'],
+    ['#/admin', 'Tableau de bord', 'maison'],
+    ['#/animateur', 'Fiches', 'liste'],
+    ['#/animateur/insignes', 'Insignes', 'cadeau'],
+    ['#/admin/comptes', 'Équipe', 'equipe'],
+    ['#/admin/referentiels', 'Référentiels', 'grille'],
+    ['#/admin/demandes', 'Demandes RGPD', 'bouclier'],
+    ['#/admin/journal', 'Journal', 'horloge'],
   ],
 };
 
@@ -68,6 +68,24 @@ function trouverRoute(chemin) {
     if (m) return { vue, roles, enLigne, params: Object.fromEntries(noms.map((n, i) => [n, decodeURIComponent(m[i + 1])])) };
   }
   return null;
+}
+
+// Navigation, adaptée à la largeur d'écran (bascule en CSS, voir « navigation » dans app.css) :
+// - grand écran : barre d'onglets sous l'en-tête ;
+// - téléphone, familles (parent, servant·e) : barre fixe en bas de l'écran (2 ou 3 onglets) ;
+// - téléphone, équipe (animateur, admin, servant·e avec droits d'animateur) : bouton « Menu » qui affiche la page
+//   en cours ; un appui montre tous les onglets d'un coup, en grille sur 2 colonnes (jamais de défilement sur le côté).
+const barreEnBas = (user) => FAMILLE.includes(user.role) && !user.droitsAnimateur;
+
+function navigation(liens, actif, user) {
+  const lien = ([href, txt, ic]) => html`<a href="${href}" class="${href === actif ? 'actif' : ''}" ${href === actif ? html`aria-current="page"` : ''}>${ic ? icone(ic) : ''}<span>${txt}</span></a>`;
+  if (barreEnBas(user)) return html`<nav class="nav nav--bas" aria-label="Navigation principale">${liens.map(lien)}</nav>`;
+  const courant = liens.find(([href]) => href === actif);
+  return html`<nav class="nav nav--menu" aria-label="Navigation principale">${liens.map(lien)}</nav>
+    <details class="menu-mobile">
+      <summary><span class="menu-mobile__burger" aria-hidden="true"></span><span class="menu-mobile__titre">Menu</span>${courant ? html`<span class="menu-mobile__page">${courant[1]}</span>` : ''}</summary>
+      <nav aria-label="Navigation principale">${liens.map(lien)}</nav>
+    </details>`;
 }
 
 function gabarit(user, contenu, chemin) {
@@ -88,12 +106,8 @@ function gabarit(user, contenu, chemin) {
           </div>`
         : ''}
     </header>
-    ${liens.length
-      ? html`<nav class="nav ${FAMILLE.includes(user.role) ? 'nav--famille' : ''}" aria-label="Navigation principale">${liens.map(
-          ([href, txt, ic]) => html`<a href="${href}" class="${href === actif ? 'actif' : ''}" ${href === actif ? html`aria-current="page"` : ''}>${ic ? icone(ic) : ''}<span>${txt}</span></a>`,
-        )}</nav>`
-      : ''}
-    <main id="contenu" class="contenu ${user && FAMILLE.includes(user.role) ? 'contenu--famille' : ''}" tabindex="-1">${contenu}</main>
+    ${liens.length ? navigation(liens, actif, user) : ''}
+    <main id="contenu" class="contenu ${liens.length && barreEnBas(user) ? 'contenu--bas' : ''}" tabindex="-1">${contenu}</main>
     <div id="hors-ligne" class="hors-ligne" hidden>Hors ligne — affichage des dernières données enregistrées sur cet appareil.</div>`;
 }
 
@@ -132,6 +146,7 @@ async function rendre() {
   }
   racine.innerHTML = gabarit(user, contenu, chemin).toString();
   appliquerProgressions(racine);
+  etiqueterTableaux(racine);
   document.getElementById('hors-ligne').hidden = navigator.onLine;
   if (monter) monter(document.getElementById('contenu'), { rendre, user });
 }

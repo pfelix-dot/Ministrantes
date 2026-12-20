@@ -2,7 +2,7 @@
 // Les réponses de l'API ne passent pas par ce cache ; seule la fiche de l'enfant connecté
 // (ou des enfants du parent) est gardée hors ligne, par js/api/index.js, et effacée à la déconnexion.
 
-const VERSION = 'esquisse-v4';
+const VERSION = 'esquisse-v5';
 const COQUILLE = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
