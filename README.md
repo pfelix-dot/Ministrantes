@@ -45,7 +45,7 @@ Le bouton « Réinitialiser les données de démo » remet la base fictive à z�
 | Code d’invitation | `DEMO-2026` | parcours « création du compte parent + autorisation » |
 
 Tests des règles d’accès (rôle + lien avec la fiche) : ouvrir
-<http://localhost:8765/tests/regles-acces.html> (98 cas). ⚠️ Cette page remet aussi à zéro les données de démo.
+<http://localhost:8765/tests/regles-acces.html> (125 cas). ⚠️ Cette page remet aussi à zéro les données de démo.
 
 ## Structure
 

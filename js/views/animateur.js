@@ -1,7 +1,7 @@
 import { servants, acquis } from '../api/index.js';
 import { REFERENTIEL } from '../data/referentiel.js';
 import { LIEUX } from '../data/lieux.js';
-import { html, date, badgeGrade, insigne, progression, CONSENTEMENT, erreur, lireFormulaire, toast, confirmer, icone, pluriel } from '../ui.js';
+import { html, date, badgeGrade, insigne, progression, CONSENTEMENT, accordValable, erreur, lireFormulaire, toast, confirmer, icone, pluriel } from '../ui.js';
 
 export async function liste({ query, user }) {
   const filtres = { recherche: query.get('q') ?? '', parcours: query.get('parcours') ?? '', lieu: query.get('lieu') ?? '', statut: query.get('statut') ?? 'service' };
@@ -42,7 +42,7 @@ export async function liste({ query, user }) {
               <td>${badgeGrade(s.grade, s.parcours)}</td>
               <td>${s.aRemettre?.length ? html`<div><span class="pastille pastille--ok">🎁 ${s.aRemettre[s.aRemettre.length - 1]} à remettre</span></div>` : ''}${s.prochain ? html`<small>${s.prochain.nom}</small>${progression(s.prochain.faits, s.prochain.total)}` : 'Terminé'}</td>
               <td class="cellule-statut">${s.enService ? html`<span class="pastille pastille--ok">En service</span>` : html`<span class="pastille pastille--arret">Arrêt · ${date(s.dateArret)}</span>`}
-                ${s.consentement !== 'donne' ? CONSENTEMENT[s.consentement] : ''}</td>
+                ${!accordValable(s.consentement) ? CONSENTEMENT[s.consentement] : ''}</td>
             </tr>`)}
           </tbody>
         </table>

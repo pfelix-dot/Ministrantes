@@ -2,14 +2,14 @@
 // Les réponses de l'API ne passent pas par ce cache ; seule la fiche de l'enfant connecté
 // (ou des enfants du parent) est gardée hors ligne, par js/api/index.js, et effacée à la déconnexion.
 
-const VERSION = 'esquisse-v3';
+const VERSION = 'esquisse-v4';
 const COQUILLE = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/ui.js', 'js/api/index.js', 'js/api/mock/server.js', 'js/api/mock/db.js',
   'js/data/referentiel.js', 'js/data/manuel.js', 'js/data/lieux.js',
   'js/views/connexion.js', 'js/views/invitation.js', 'js/views/fiche.js', 'js/views/parent.js',
-  'js/views/animateur.js', 'js/views/admin.js', 'js/views/manuel.js',
+  'js/views/animateur.js', 'js/views/admin.js', 'js/views/manuel.js', 'js/views/notice.js',
   'img/manuel/linges.svg', 'img/manuel/calice.svg', 'img/manuel/autel-offertoire.svg',
   'img/manuel/credence.svg', 'img/manuel/chapelet.svg', 'img/manuel/plan-eglise.svg',
 ];

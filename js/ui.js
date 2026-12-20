@@ -60,8 +60,14 @@ export function appliquerProgressions(root) {
 export const CONSENTEMENT = {
   donne: html`<span class="pastille pastille--ok">Autorisation parentale donnée</span>`,
   en_attente: html`<span class="pastille pastille--attente">Autorisation parentale en attente</span>`,
-  retire: html`<span class="pastille pastille--alerte">Autorisation parentale retirée</span>`,
+  retire: html`<span class="pastille pastille--alerte">Autorisation retirée</span>`,
+  // 15 ans et plus : la personne donne son accord elle-même
+  personnel: html`<span class="pastille pastille--ok">Accord personnel (15 ans et plus)</span>`,
+  a_accepter: html`<span class="pastille pastille--attente">Accord personnel en attente (15 ans et plus)</span>`,
 };
+
+/** Accord valable pour le suivi (parent, ou la personne elle-même à partir de 15 ans). */
+export const accordValable = (statut) => statut === 'donne' || statut === 'personnel';
 
 export function toast(message, type = 'info') {
   const t = document.createElement('div');
