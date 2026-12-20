@@ -54,11 +54,46 @@ small { color: var(--gris); }
 .entete__nom small { display: block; color: var(--or-clair); font-size: .75rem; }
 .entete .bouton--discret { color: #fff; border-color: rgb(255 255 255 / 40%); }
 
-.nav { display: flex; gap: .2rem; overflow-x: auto; background: var(--bordeaux-fonce); padding: 0 1rem; }
+.nav { display: flex; flex-wrap: wrap; gap: .2rem; background: var(--bordeaux-fonce); padding: 0 1rem; }
 .nav a { color: #f5e9e9; text-decoration: none; padding: .65rem .9rem; white-space: nowrap; font-size: .95rem; border-bottom: 3px solid transparent; display: inline-flex; align-items: center; gap: .45rem; }
 .icone { width: 1.25em; height: 1.25em; flex: none; }
 .nav a:hover { background: rgb(255 255 255 / 8%); }
 .nav a.actif { border-bottom-color: var(--or); color: #fff; font-weight: 600; }
+
+/* Menu déroulant (téléphone, plus de 5 pages) : <details> natif, sans script. Masqué sur grand écran. */
+.menu-mobile { display: none; background: var(--bordeaux-fonce); color: #fff; }
+.menu-mobile summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: .7rem;
+  padding: .75rem 1rem; min-height: 48px; font-weight: 600;
+}
+.menu-mobile summary::-webkit-details-marker { display: none; }
+.menu-mobile summary:focus-visible { outline: 3px solid var(--or); outline-offset: -3px; }
+.menu-mobile__burger, .menu-mobile__burger::before, .menu-mobile__burger::after {
+  display: block; width: 1.3rem; height: 2px; background: currentColor; border-radius: 2px; transition: transform .15s, opacity .15s;
+}
+.menu-mobile__burger { position: relative; flex: none; }
+.menu-mobile__burger::before, .menu-mobile__burger::after { content: ""; position: absolute; left: 0; }
+.menu-mobile__burger::before { top: -6px; }
+.menu-mobile__burger::after { top: 6px; }
+.menu-mobile[open] .menu-mobile__burger { background: transparent; }
+.menu-mobile[open] .menu-mobile__burger::before { transform: translateY(6px) rotate(45deg); }
+.menu-mobile[open] .menu-mobile__burger::after { transform: translateY(-6px) rotate(-45deg); }
+.menu-mobile__page {
+  margin-left: auto; font-weight: 500; font-size: .9rem; color: var(--or-clair);
+  border: 1px solid rgb(255 255 255 / 30%); border-radius: 99px; padding: .15rem .7rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.menu-mobile nav {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem;
+  border-top: 1px solid rgb(255 255 255 / 15%); padding: .6rem .7rem .8rem;
+}
+.menu-mobile nav a {
+  color: #f5e9e9; text-decoration: none; padding: .55rem .65rem; min-height: 48px; border-radius: 8px;
+  display: flex; align-items: center; gap: .5rem; font-size: .9rem; line-height: 1.2;
+  background: rgb(255 255 255 / 7%); overflow-wrap: anywhere;
+}
+.menu-mobile nav a:hover { background: rgb(255 255 255 / 14%); }
+.menu-mobile nav a.actif { background: var(--or-clair); color: var(--bordeaux-fonce); font-weight: 700; }
 
 .contenu { max-width: 1120px; margin: 0 auto; padding: 1.2rem 1rem 4rem; outline: none; }
 .hors-ligne { position: fixed; bottom: 0; left: 0; right: 0; background: #333; color: #fff; text-align: center; padding: .5rem; font-size: .9rem; }
@@ -74,7 +109,8 @@ small { color: var(--gris); }
 .carte__entete { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
 .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .cartes .carte { margin: 0; }
-.titre-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.titre-actions { display: flex; justify-content: space-between; align-items: center; gap: .4rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.titre-actions h1 { margin: .2em 0; }
 
 /* ---------------------------------------------------------------- boutons & formulaires */
 
@@ -214,6 +250,44 @@ label.case input { margin-top: .25rem; }
 .tableau--liste td:nth-child(4) { min-width: 160px; }
 .tableau--compact td, .tableau--compact th { padding: .35rem .6rem; font-size: .85rem; }
 .ligne--arretee { color: var(--gris); background: #faf8f5; }
+
+/* Téléphone : chaque ligne devient une carte, chaque cellule « Titre de colonne : valeur »
+   (titres posés par etiqueterTableaux() dans js/ui.js). Plus aucun défilement horizontal. */
+@media (max-width: 640px) {
+  .tableau-conteneur, .tableau-defilant { overflow-x: visible; background: none; border: none; box-shadow: none; }
+  .tableau, .tableau tbody, .tableau tr, .tableau td { display: block; width: 100%; }
+  .tableau thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tableau tr {
+    background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); box-shadow: var(--ombre);
+    padding: .5rem .9rem; margin-bottom: .7rem;
+  }
+  .tableau tr.ligne--arretee { background: #faf8f5; }
+  /* cellule = grille : titre de colonne à gauche, valeur(s) empilées à droite */
+  .tableau td, .tableau--compact td {
+    display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); column-gap: .8rem; row-gap: 0;
+    justify-items: end; align-items: center; text-align: right;
+    padding: .45rem 0; border-bottom: 1px solid #f0ebe3; font-size: .95rem; overflow-wrap: anywhere;
+  }
+  .tableau tr td:last-child { border-bottom: none; }
+  .tableau td::before {
+    content: attr(data-label); grid-column: 1; grid-row: 1 / span 8; align-self: center; justify-self: start; text-align: left;
+    font-size: .74rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--gris);
+  }
+  .tableau td > * { grid-column: 2; }
+  .tableau td > * + * { margin-top: .25rem; }
+  .tableau td br { display: none; }
+  .tableau td:not([data-label]), .tableau td:first-child[data-label] { display: block; text-align: left; justify-items: normal; }
+  .tableau td:not([data-label])::before { content: none; }
+  .tableau td:first-child[data-label] { font-size: 1rem; padding-top: .2rem; }
+  .tableau td:first-child[data-label]::before { display: block; margin-bottom: .1rem; }
+  .tableau td:first-child[data-label] small { display: block; }
+  .tableau td:empty { display: none; }
+  .tableau td .bouton { width: 100%; }
+  .tableau td .progression { width: 100%; max-width: 13rem; }
+  .tableau--liste td:nth-child(4) { min-width: 0; }
+  .tableau.tableau--liste td:nth-child(2) { display: grid; }
+  .ref-grade .tableau tr { box-shadow: none; }
+}
 
 /* ---------------------------------------------------------------- admin */
 
@@ -439,13 +513,17 @@ div.heros__alerte p { margin: 0; flex: 1 1 260px; }
   .entete { padding: .5rem .9rem; }
   .entete__titre small { display: none; }
 
-  .nav--famille {
-    position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; padding: 0 0 env(safe-area-inset-bottom);
+  /* 5 pages au plus : barre d'onglets fixe en bas, toutes visibles */
+  .nav--bas {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; padding: 0 0 env(safe-area-inset-bottom); flex-wrap: nowrap; gap: 0;
     background: #fff; border-top: 1px solid var(--bord); box-shadow: 0 -2px 12px rgb(0 0 0 / 6%); justify-content: space-around;
   }
-  .nav--famille a { flex: 1; flex-direction: column; gap: .15rem; color: var(--gris); font-size: .75rem; padding: .5rem .2rem .55rem; border-bottom: none; border-top: 3px solid transparent; justify-content: center; }
-  .nav--famille a.actif { color: var(--bordeaux); border-top-color: var(--bordeaux); background: transparent; }
-  .nav--famille .icone { width: 1.5rem; height: 1.5rem; }
-  .contenu--famille { padding-bottom: 6rem; }
-  .hors-ligne { bottom: 4.2rem; }
+  .nav--bas a { flex: 1 1 0; min-width: 0; flex-direction: column; gap: .15rem; color: var(--gris); font-size: .72rem; line-height: 1.15; text-align: center; white-space: normal; padding: .5rem .15rem .55rem; border-bottom: none; border-top: 3px solid transparent; justify-content: flex-start; }
+  .nav--bas a.actif { color: var(--bordeaux); border-top-color: var(--bordeaux); background: transparent; }
+  .nav--bas .icone { width: 1.5rem; height: 1.5rem; }
+  .contenu--bas { padding-bottom: 6.5rem; }
+  /* plus de 5 pages : menu déroulant à la place de la barre */
+  .nav--menu { display: none; }
+  .menu-mobile { display: block; position: sticky; top: 0; z-index: 6; box-shadow: 0 2px 8px rgb(0 0 0 / 15%); }
+  .contenu--bas ~ .hors-ligne { bottom: 4.6rem; }
 }
