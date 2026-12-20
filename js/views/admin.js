@@ -9,6 +9,7 @@ const LIBELLES_JOURNAL = {
   creation_fiche: 'Création de fiche', modification_fiche: 'Modification de fiche', arret_service: 'Arrêt du service', reprise_service: 'Reprise du service', creation_invitation: 'Code d’invitation parent',
   creation_compte_parent: 'Création compte parent', creation_compte_servant: 'Création compte enfant',
   consentement_donne: 'Autorisation parentale donnée', consentement_retire: 'Autorisation parentale retirée',
+  notice_acceptee: 'Accord personnel donné (15 ans et plus)', notice_retiree: 'Accord personnel retiré (15 ans et plus)',
   demande_export: 'Demande de copie', demande_suppression: 'Demande de suppression', export: 'Export de fiche',
   suppression: 'Suppression de fiche', purge_conservation: 'Suppression (fin de conservation)',
   invitation_animateur: 'Invitation animateur', droits_animateur_donnes: 'Droits d’animateur donnés', droits_animateur_retires: 'Droits d’animateur retirés', desactivation_compte: 'Désactivation de compte', reactivation_compte: 'Réactivation de compte',
@@ -165,7 +166,7 @@ export async function demandes() {
           <tbody>${liste.length ? liste.map((d) => html`<tr>
             <td>${date(d.date)}</td>
             <td>${d.type === 'export' ? 'Copie des données' : 'Suppression'}</td>
-            <td>${d.servant}</td><td>${d.parent}</td>
+            <td>${d.servant}</td><td>${d.demandeur}</td>
             <td>${d.statut === 'en_attente' ? date(d.echeance) : html`<small>Traitée le ${date(d.traiteLe)}</small>`}</td>
             <td>${d.statut === 'en_attente'
               ? d.type === 'export'
@@ -175,7 +176,7 @@ export async function demandes() {
           </tr>`) : html`<tr><td colspan="6">Aucune demande.</td></tr>`}</tbody>
         </table>
       </div>
-      <p class="aide">L’export est à transmettre au parent par un canal sûr. Il ne doit jamais être déposé dans le dépôt Git.</p>`,
+      <p class="aide">L’export est à transmettre au demandeur (parent, ou l’intéressé·e à partir de 15 ans) par un canal sûr. Il ne doit jamais être déposé dans le dépôt Git.</p>`,
     monter(root, { rendre }) {
       root.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', async () => {
         try {

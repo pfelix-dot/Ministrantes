@@ -8,6 +8,7 @@ const DEMO = [
   ['serv-0427', 'Servant (compte enfant)', 'Jules, Thuriféraire'],
   ['serv-0815', 'Capeline (compte enfant)', 'Inès, Petite Capeline'],
   ['serv-0710', 'Servant + droits d’animateur', 'Raphaël : sa fiche + les autres'],
+  ['serv-0903', 'Servant de plus de 15 ans', 'Hugo, sans parent : accepte lui-même la notice'],
 ];
 
 export async function vue({ user }) {

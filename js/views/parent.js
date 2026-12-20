@@ -1,10 +1,10 @@
 import { servants, demandes } from '../api/index.js';
-import { html, date, progression, icone, pluriel } from '../ui.js';
+import { html, date, progression, icone, pluriel, accordValable } from '../ui.js';
 
 const STATUT = { en_attente: 'En cours', traitee: 'Traitée' };
 
 function carteEnfant(e) {
-  const accord = e.consentement === 'donne';
+  const accord = accordValable(e.consentement);
   return html`<a class="carte carte--lien enfant" href="#/fiche/${e.id}">
     <div class="enfant__haut">
       <span class="insigne insigne--moyen insigne--${e.grade.couleur}"></span>

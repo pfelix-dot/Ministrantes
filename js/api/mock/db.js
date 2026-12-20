@@ -5,7 +5,7 @@
 
 import { REFERENTIEL } from '../../data/referentiel.js';
 
-const CLE = 'esquisse:mockdb:v7'; // changer la version quand le format de la base fictive change
+const CLE = 'esquisse:mockdb:v8'; // changer la version quand le format de la base fictive change
 export const VERSION_NOTICE = 'notice-v0-esquisse';
 
 // Date « du jour » fixe pour que la démo soit reproductible (captures d'écran).
@@ -32,6 +32,7 @@ const SERVANTS = [
   ['Côme', 'Vasseur', 2009, 'servants', 5, 6, '2025-09-01', 'moissy-cramayel'],
   ['Élise', 'Brunerie', 2012, 'capelines', 4, 2, '2026-06-30', 'lieusaint'],
   ['Anatole', 'Ravenel', 2016, 'servants', 2, 0, null, 'moissy-cramayel'],
+  ['Hugo', 'Ternier', 2008, 'servants', 4, 5, null, 'lieusaint'], // 17-18 ans, aucun parent lié
 ];
 
 function seed() {
@@ -50,6 +51,9 @@ function seed() {
     // Compte servant de Raphaël (16 ans, Cérémoniaire) à qui l'admin a donné les DROITS D'ANIMATEUR :
     // il voit sa fiche comme un servant et peut faire progresser les AUTRES, jamais la sienne.
     { id: 'u-srv3', role: 'servant', identifiant: 'serv-0710', servantId: 's-07', nomAffiche: 'serv-0710', initiales: 'RD', droitsAnimateur: true, actif: true },
+    // Compte de Hugo (plus de 15 ans, sans parent lié) : créé directement par l'animateur,
+    // il doit accepter lui-même la notice à sa première connexion.
+    { id: 'u-srv4', role: 'servant', identifiant: 'serv-0903', servantId: 's-14', nomAffiche: 'serv-0903', actif: true },
   ];
   // Mot de passe commun de démo (en production : hash Argon2/bcrypt côté serveur, jamais en clair).
   users.forEach((u) => { u.motDePasse = 'esquisse-demo-2026'; });
@@ -91,7 +95,7 @@ function seed() {
   ];
 
   const demandes = [
-    { id: 'd-1', type: 'export', servantId: 's-04', parentUserId: 'u-par2', date: jours(AUJOURDHUI, -6), statut: 'en_attente' },
+    { id: 'd-1', type: 'export', servantId: 's-04', demandeurId: 'u-par2', date: jours(AUJOURDHUI, -6), statut: 'en_attente' },
   ];
 
   const journal = [];

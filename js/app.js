@@ -11,6 +11,7 @@ import * as parent from './views/parent.js';
 import * as animateur from './views/animateur.js';
 import * as admin from './views/admin.js';
 import * as manuel from './views/manuel.js';
+import * as notice from './views/notice.js';
 
 const EQUIPE = ['animateur', 'admin'];
 const FAMILLE = ['servant', 'parent'];
@@ -23,6 +24,7 @@ const ROUTES = [
   ['/manuel', manuel.vue, TOUS],
   ['/manuel/:id', manuel.chapitre, TOUS],
   ['/moi', fiche.vueMoi, ['servant']],
+  ['/notice', notice.vue, ['servant']],
   ['/parent', parent.vue, ['parent']],
   ['/fiche/:id', fiche.vue, TOUS],
   ['/animateur', animateur.liste, EQUIPE, true],
@@ -69,7 +71,7 @@ function trouverRoute(chemin) {
 }
 
 function gabarit(user, contenu, chemin) {
-  const liens = !user ? [] : user.droitsAnimateur ? NAV_SERVANT_ANIMATEUR : NAV[user.role];
+  const liens = !user || user.noticeRequise ? [] : user.droitsAnimateur ? NAV_SERVANT_ANIMATEUR : NAV[user.role];
   // Onglet actif : le lien le plus précis qui contient la page (#/manuel/… → « Manuel »).
   const page = '#' + chemin.split('?')[0];
   const actif = liens.map(([href]) => href).filter((h) => page === h || page.startsWith(h + '/')).sort((a, b) => b.length - a.length)[0];
@@ -102,6 +104,8 @@ async function rendre() {
   const chemin = location.hash.slice(1) || '/';
   user = await auth.moi();
 
+  // 15 ans et plus sans accord : seul l'écran de la notice est accessible (le serveur refuse le reste).
+  if (user?.noticeRequise && chemin !== '/notice') return void (location.hash = '#/notice');
   if (chemin === '/' ) return void (location.hash = user ? ACCUEIL[user.role] : '#/connexion');
 
   const route = trouverRoute(chemin.split('?')[0]);
@@ -148,7 +152,7 @@ async function demarrer() {
   const q = new URLSearchParams(location.search);
   if (MODE_ESQUISSE && q.has('reset')) reinitialiserDemo();
   if (MODE_ESQUISSE && q.get('demo')) {
-    const COMPTES = { admin: 'admin.demo@paroisse.invalid', animateur: 'animateur.demo@paroisse.invalid', parent: 'parent.martinval@exemple.invalid', servant: 'serv-0427', capeline: 'serv-0815', 'servant-animateur': 'serv-0710' };
+    const COMPTES = { admin: 'admin.demo@paroisse.invalid', animateur: 'animateur.demo@paroisse.invalid', parent: 'parent.martinval@exemple.invalid', servant: 'serv-0427', capeline: 'serv-0815', 'servant-animateur': 'serv-0710', 'servant-15': 'serv-0903' };
     const r = await auth.connexion(COMPTES[q.get('demo')], 'esquisse-demo-2026');
     if (r.mfaRequis) await auth.verifierTotp('000000');
   }

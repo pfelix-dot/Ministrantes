@@ -22,6 +22,8 @@ const DUREE_SESSION_H = { admin: 12, animateur: 12, parent: 24 * 30, servant: 24
 const MAX_ECHECS = 5;
 const BLOCAGE_MIN = 15;
 const ROLES_2FA = ['admin', 'animateur'];
+// À partir de 15 ans, le servant ou la servante consent seul·e (RGPD art. 8, loi Informatique et Libertés art. 45).
+const AGE_AUTONOMIE = 15;
 
 // ---------------------------------------------------------------- utilitaires
 
@@ -33,13 +35,38 @@ function journaliser(db, userId, action, cible = '—') {
   db.journal.push({ id: 'j-' + (db.journal.length + 1) + '-' + aleatoire(3), userId, action, cible, date: maintenant() });
 }
 
-function session(db, token, { mfa = true } = {}) {
+/**
+ * Session valide → utilisateur.
+ *  - mfa : exiger la double authentification si le compte y est soumis ;
+ *  - notice : refuser tant qu'un servant de 15 ans et plus n'a pas accepté la notice
+ *    (seules quelques routes restent ouvertes : qui suis-je, accepter / retirer, demandes RGPD).
+ */
+function session(db, token, { mfa = true, notice = true } = {}) {
   const s = db.sessions.find((x) => x.token === token);
   if (!s || new Date(s.expire) < new Date()) throw new ApiError(401, 'Session expirée, veuillez vous reconnecter.');
   if (mfa && !s.mfaOk) throw new ApiError(401, 'Double authentification requise.');
   const user = db.users.find((u) => u.id === s.userId && u.actif);
   if (!user) throw new ApiError(401, 'Compte désactivé.');
+  if (notice && noticeRequise(db, user)) throw new ApiError(403, 'Lisez et acceptez la notice d’information pour continuer.');
   return user;
+}
+
+/**
+ * 15 ans et plus avec CERTITUDE : on ne connaît que l'année de naissance, donc on compte
+ * l'âge le plus bas possible (anniversaire pas encore passé). Dans l'année des 15 ans,
+ * l'autorisation parentale reste nécessaire.
+ */
+function autonome(s) {
+  return Number(AUJOURDHUI.slice(0, 4)) - s.anneeNaissance - 1 >= AGE_AUTONOMIE;
+}
+
+const compteDe = (db, servantId) => db.users.find((u) => u.role === 'servant' && u.servantId === servantId);
+
+/** Compte servant de 15 ans et plus sans accord valable (ni le sien, ni celui d'un parent). */
+function noticeRequise(db, user) {
+  if (user.role !== 'servant') return false;
+  const s = db.servants.find((x) => x.id === user.servantId);
+  return !!s && autonome(s) && !ACCORD_VALABLE.includes(consentement(db, s.id).statut);
 }
 
 function exigerRole(user, ...roles) {
@@ -93,12 +120,27 @@ const initialesUser = (db, id) => {
   return u?.initiales ?? (u?.nomAffiche ?? '?').split(/\s+/).map((m) => m[0]).join('').slice(0, 2).toUpperCase();
 };
 
+/**
+ * Accord pour le suivi d'une fiche :
+ *  - 15 ans et plus : le choix de la personne elle-même (notice acceptée ou retirée) prime ;
+ *    à défaut, une autorisation parentale déjà donnée reste valable ;
+ *  - moins de 15 ans : autorisation parentale.
+ * Statuts : donne (parent) | personnel (l'intéressé·e) | retire | en_attente (parent) | a_accepter (15 ans et plus).
+ */
+const ACCORD_VALABLE = ['donne', 'personnel'];
+
 function consentement(db, servantId) {
+  const s = db.servants.find((x) => x.id === servantId);
+  const auto = !!s && autonome(s);
+  const perso = auto ? compteDe(db, servantId)?.notice : null;
+  if (perso) return perso.retireLe
+    ? { statut: 'retire', date: perso.retireLe, par: 'personnel' }
+    : { statut: 'personnel', date: perso.date, version: perso.version };
   const liens = db.liensParent.filter((l) => l.servantId === servantId);
   const actif = liens.find((l) => l.dateConsentement && !l.retireLe);
   if (actif) return { statut: 'donne', date: actif.dateConsentement, version: actif.versionNotice };
-  if (liens.some((l) => l.retireLe)) return { statut: 'retire', date: liens.find((l) => l.retireLe).retireLe };
-  return { statut: 'en_attente' };
+  if (liens.some((l) => l.retireLe)) return { statut: 'retire', date: liens.find((l) => l.retireLe).retireLe, par: 'parent' };
+  return { statut: auto ? 'a_accepter' : 'en_attente' };
 }
 
 /** Grades terminés (toutes les étapes validées) mais pas encore remis, dans l'ordre. */
@@ -184,12 +226,12 @@ function fiche(db, s, user) {
     .map((d) => ({ ...d, obtenu: obtenus.has(d.id) ? { date: obtenus.get(d.id).date } : null, competences: d.competences.map(avecAcquis) }));
   const roles = [...new Set(p.grades.flatMap((g) => g.competences).filter((c) => c.role && acquis.has(c.id)).map((c) => c.role))];
   const age = Number(AUJOURDHUI.slice(0, 4)) - s.anneeNaissance;
-  const compte = db.users.find((u) => u.role === 'servant' && u.servantId === s.id);
+  const compte = compteDe(db, s.id);
   const equipe = aDroitsEquipe(user) && s.id !== user.servantId;
   return {
     ...resume(db, s),
     age,
-    moins15: age < 15,
+    autonome: autonome(s), // 15 ans et plus (certain) : accord personnel, sans parent
     parcours: { id: p.id, nom: p.nom, insigne: p.insigne },
     grades,
     distinctions,
@@ -246,8 +288,8 @@ export const routes = {
 
   'auth.moi'(token) {
     const db = getDb();
-    const u = session(db, token);
-    return { id: u.id, role: u.role, nomAffiche: u.nomAffiche, identifiant: u.identifiant, servantId: u.servantId ?? null, droitsAnimateur: !!u.droitsAnimateur };
+    const u = session(db, token, { notice: false });
+    return { id: u.id, role: u.role, nomAffiche: u.nomAffiche, identifiant: u.identifiant, servantId: u.servantId ?? null, droitsAnimateur: !!u.droitsAnimateur, noticeRequise: noticeRequise(db, u) };
   },
 
   'auth.deconnexion'(token) {
@@ -487,9 +529,11 @@ export const routes = {
     const db = getDb();
     const u = session(db, token);
     exigerEquipe(u);
-    exigerAccesFiche(db, u, servantId, { modifier: true });
-    if (consentement(db, servantId).statut !== 'donne') throw new ApiError(409, 'Le compte ne peut être activé qu’après l’autorisation parentale.');
-    if (db.users.some((x) => x.role === 'servant' && x.servantId === servantId)) throw new ApiError(409, 'Ce servant ou cette servante a déjà un compte.');
+    const s = exigerAccesFiche(db, u, servantId, { modifier: true });
+    // Moins de 15 ans : autorisation parentale d'abord. 15 ans et plus : la personne acceptera elle-même la notice à sa première connexion.
+    if (!autonome(s) && consentement(db, servantId).statut !== 'donne')
+      throw new ApiError(409, 'Moins de 15 ans : le compte ne peut être activé qu’après l’autorisation parentale.');
+    if (compteDe(db, servantId)) throw new ApiError(409, 'Ce servant ou cette servante a déjà un compte.');
     let identifiant;
     do identifiant = 'serv-' + aleatoire(4, '0123456789');
     while (db.users.some((x) => x.identifiant === identifiant));
@@ -500,30 +544,45 @@ export const routes = {
     return { identifiant, motDePasse };
   },
 
-  // ---- consentement parental
+  // ---- consentement : parent (moins de 15 ans) ou la personne elle-même (15 ans et plus)
   'consentement.modifier'(token, { servantId, donne }) {
     const db = getDb();
-    const u = session(db, token);
-    exigerRole(u, 'parent');
-    exigerAccesFiche(db, u, servantId);
-    const l = lienParent(db, u, servantId);
-    if (donne) Object.assign(l, { dateConsentement: AUJOURDHUI, versionNotice: VERSION_NOTICE, retireLe: null });
-    else l.retireLe = AUJOURDHUI;
-    journaliser(db, u.id, donne ? 'consentement_donne' : 'consentement_retire', servantId);
+    const u = session(db, token, { notice: false });
+    exigerRole(u, 'parent', 'servant');
+    const s = exigerAccesFiche(db, u, servantId);
+    if (u.role === 'servant') {
+      // Uniquement sur SA fiche (même avec des droits d'animateur) et seulement à partir de 15 ans.
+      if (u.servantId !== servantId) throw new ApiError(403, 'Vous ne pouvez donner votre accord que pour votre propre fiche.');
+      if (!autonome(s)) throw new ApiError(403, 'Avant 15 ans, c’est un parent qui donne ou retire l’autorisation.');
+      u.notice = donne
+        ? { date: AUJOURDHUI, version: VERSION_NOTICE, retireLe: null }
+        : { date: u.notice?.date ?? null, version: u.notice?.version ?? null, retireLe: AUJOURDHUI };
+      journaliser(db, u.id, donne ? 'notice_acceptee' : 'notice_retiree', servantId + (donne ? ' · ' + VERSION_NOTICE : ''));
+    } else {
+      if (autonome(s) && compteDe(db, servantId)?.notice)
+        throw new ApiError(409, `À partir de 15 ans, ${s.prenom} donne ou retire son accord elle-même ou lui-même.`);
+      const l = lienParent(db, u, servantId);
+      if (donne) Object.assign(l, { dateConsentement: AUJOURDHUI, versionNotice: VERSION_NOTICE, retireLe: null });
+      else l.retireLe = AUJOURDHUI;
+      journaliser(db, u.id, donne ? 'consentement_donne' : 'consentement_retire', servantId);
+    }
     save();
     return { ok: true };
   },
 
   // ---- droits RGPD
+  // Parent pour ses enfants, ou servant de 15 ans et plus pour SA fiche (même après avoir retiré son accord).
   'demandes.creer'(token, { servantId, type }) {
     const db = getDb();
-    const u = session(db, token);
-    exigerRole(u, 'parent');
-    exigerAccesFiche(db, u, servantId);
+    const u = session(db, token, { notice: false });
+    exigerRole(u, 'parent', 'servant');
+    const s = exigerAccesFiche(db, u, servantId);
+    if (u.role === 'servant' && (u.servantId !== servantId || !autonome(s)))
+      throw new ApiError(403, 'Avant 15 ans, c’est un parent qui fait cette demande.');
     if (!['export', 'suppression'].includes(type)) throw new ApiError(400, 'Type de demande inconnu.');
     if (db.demandes.some((d) => d.servantId === servantId && d.type === type && d.statut === 'en_attente'))
       throw new ApiError(409, 'Une demande identique est déjà en cours.');
-    db.demandes.push({ id: 'd-' + aleatoire(6), type, servantId, parentUserId: u.id, date: AUJOURDHUI, statut: 'en_attente' });
+    db.demandes.push({ id: 'd-' + aleatoire(6), type, servantId, demandeurId: u.id, date: AUJOURDHUI, statut: 'en_attente' });
     journaliser(db, u.id, 'demande_' + type, servantId);
     save();
     return { ok: true, delai: jours(AUJOURDHUI, 30) };
@@ -531,13 +590,13 @@ export const routes = {
 
   'demandes.lister'(token) {
     const db = getDb();
-    const u = session(db, token);
-    exigerRole(u, 'admin', 'parent');
+    const u = session(db, token, { notice: false });
+    exigerRole(u, 'admin', 'parent', 'servant');
     return db.demandes
-      .filter((d) => u.role === 'admin' || d.parentUserId === u.id)
+      .filter((d) => u.role === 'admin' || d.demandeurId === u.id)
       .map((d) => {
         const s = db.servants.find((x) => x.id === d.servantId);
-        return { ...d, servant: s ? `${s.prenom} ${s.nom}` : '(fiche supprimée)', parent: nomUser(db, d.parentUserId), echeance: jours(d.date, 30) };
+        return { ...d, servant: s ? `${s.prenom} ${s.nom}` : '(fiche supprimée)', demandeur: nomUser(db, d.demandeurId), echeance: jours(d.date, 30) };
       })
       .sort((a, b) => b.date.localeCompare(a.date));
   },
@@ -681,7 +740,7 @@ export const routes = {
     return {
       servants: db.servants.filter((s) => !s.dateArret).length,
       arretes: db.servants.filter((s) => s.dateArret).length,
-      sansConsentement: db.servants.filter((s) => consentement(db, s.id).statut !== 'donne').length,
+      sansConsentement: db.servants.filter((s) => !ACCORD_VALABLE.includes(consentement(db, s.id).statut)).length,
       demandes: db.demandes.filter((d) => d.statut === 'en_attente').length,
       aPurger: db.servants.filter((s) => s.dateArret && jours(s.dateArret, 365) <= AUJOURDHUI).length,
       equipe: db.users.filter((x) => (x.role === 'animateur' || x.role === 'admin') && x.actif).length,

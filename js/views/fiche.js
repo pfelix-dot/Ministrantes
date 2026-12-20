@@ -10,7 +10,7 @@ import { servants, acquis, invitations, comptesServant, consentement, demandes }
 import { LIEUX } from '../data/lieux.js';
 import { CATEGORIES } from '../data/referentiel.js';
 import { chapitreManuel } from '../data/manuel.js';
-import { html, date, insigne, progression, CONSENTEMENT, erreur, toast, confirmer, icone, pluriel } from '../ui.js';
+import { html, date, insigne, progression, CONSENTEMENT, accordValable, erreur, toast, confirmer, icone, pluriel } from '../ui.js';
 
 const ordreCategories = Object.keys(CATEGORIES);
 const COURT = { priere: 'Prière', connaissance: 'Connaissance', service: 'Service' };
@@ -99,7 +99,8 @@ function chemin(f, v) {
 }
 
 function entete(f, user, v) {
-  const parentSansAccord = user.role === 'parent' && f.consentement.statut !== 'donne';
+  // Le parent peut donner son autorisation, sauf si son enfant de 15 ans et plus a déjà fait son propre choix.
+  const parentSansAccord = user.role === 'parent' && !accordValable(f.consentement.statut) && f.consentement.par !== 'personnel';
   return html`<section class="carte heros">
     <span class="insigne insigne--grand insigne--${f.grade.couleur}"></span>
     <div class="heros__texte">
@@ -169,18 +170,25 @@ function aideFamille(f, v) {
   </section>`;
 }
 
-function donneesParent(f) {
-  const donne = f.consentement.statut === 'donne';
+/** Bloc « données » : pour le parent, ou pour le servant de 15 ans et plus sur sa propre fiche (tutoiement). */
+function donnees(f, v) {
+  const s = f.consentement.statut;
+  // Le servant de 15 ans et plus gère son accord ; le parent ne gère que le sien (moins de 15 ans ou pas encore de choix personnel).
+  const choixPerso = s === 'personnel' || f.consentement.par === 'personnel';
+  const peutRetirer = v.tu ? s === 'personnel' : s === 'donne';
   return html`<section class="carte">
-    <h2>${icone('bouclier')} Données et autorisation</h2>
-    <p>${CONSENTEMENT[f.consentement.statut]}</p>
-    ${f.consentement.date ? html`<p class="aide">${donne ? 'Donnée' : 'Retirée'} le ${date(f.consentement.date)}.</p>` : ''}
-    <p class="aide">Seuls vous, ${f.prenom} et l’équipe d’animation voyez cette fiche. Rien n’est transmis à l’extérieur de la paroisse.</p>
+    <h2>${icone('bouclier')} ${v.tu ? 'Tes données' : 'Données et autorisation'}</h2>
+    <p>${CONSENTEMENT[s]}</p>
+    ${f.consentement.date ? html`<p class="aide">${accordValable(s) ? 'Donné' : 'Retiré'} le ${date(f.consentement.date)}.</p>` : ''}
+    ${!v.tu && choixPerso ? html`<p class="aide">À partir de 15 ans, ${f.prenom} donne ou retire son accord personnellement.</p>` : ''}
+    <p class="aide">${v.tu
+      ? 'Seuls toi, tes parents s’ils sont liés à ta fiche, et l’équipe d’animation voyez cette fiche. Rien n’est transmis à l’extérieur de la paroisse.'
+      : `Seuls vous, ${f.prenom} et l’équipe d’animation voyez cette fiche. Rien n’est transmis à l’extérieur de la paroisse.`}</p>
     <details class="gerer">
-      <summary>Gérer mes données</summary>
+      <summary>${v.tu ? 'Gérer mes données' : 'Gérer les données'}</summary>
       <div class="actions">
         <button class="bouton bouton--secondaire" data-demande="export">Recevoir une copie des données</button>
-        ${donne ? html`<button class="bouton bouton--discret" data-action="consentement" data-donne="">Retirer mon autorisation</button>` : ''}
+        ${peutRetirer ? html`<button class="bouton bouton--discret" data-action="consentement" data-donne="">${v.tu ? 'Retirer mon accord' : 'Retirer mon autorisation'}</button>` : ''}
         <button class="bouton bouton--danger" data-demande="suppression">Demander la suppression de la fiche</button>
       </div>
       <p class="aide">Un administrateur traite les demandes en moins d’un mois.</p>
@@ -202,7 +210,7 @@ function rendreFamille(f, user) {
       </div>
       <aside>
         ${reussites(f, v)}
-        ${user.role === 'parent' ? donneesParent(f) : ''}
+        ${user.role === 'parent' || (v.tu && f.autonome) ? donnees(f, v) : ''}
         ${aideFamille(f, v)}
       </aside>
     </div>`;
@@ -280,9 +288,9 @@ function panneauEquipe(f) {
   return html`<section class="carte">
     <h2>Actions</h2>
     <dl class="infos">
-      <dt>Né·e en</dt><dd>${f.anneeNaissance} (${f.age} ans)</dd>
+      <dt>Né·e en</dt><dd>${f.anneeNaissance} (${f.age - 1} ou ${f.age} ans)</dd>
       <dt>Parents liés</dt><dd>${f.parents.length ? f.parents.join(', ') : 'Aucun'}</dd>
-      <dt>Compte enfant</dt><dd>${f.compteServant ?? 'Aucun'}</dd>
+      <dt>Compte servant</dt><dd>${f.compteServant ?? 'Aucun'}</dd>
       <dt>Codes actifs</dt><dd>${f.invitationsActives.length ? f.invitationsActives.map((i) => `${i.code} (→ ${date(i.expireLe)})`).join(', ') : 'Aucun'}</dd>
     </dl>
     <form class="ligne-formulaire" id="f-lieu">
@@ -291,11 +299,14 @@ function panneauEquipe(f) {
       </label>
       <button class="bouton bouton--petit bouton--secondaire" type="submit">Enregistrer</button>
     </form>
-    ${f.moins15 && f.consentement.statut !== 'donne' ? html`<p class="encadre">Moins de 15 ans : remettez un code d’invitation au parent pour recueillir son autorisation.</p>` : ''}
+    ${!f.autonome && f.consentement.statut !== 'donne' ? html`<p class="encadre">Moins de 15 ans : remettez un code d’invitation au parent pour recueillir son autorisation.</p>` : ''}
+    ${f.autonome && !accordValable(f.consentement.statut) ? html`<p class="encadre">15 ans et plus : pas besoin des parents. ${f.compteServant
+      ? `${f.prenom} donnera son accord à sa prochaine connexion.`
+      : `Créez son identifiant : ${f.prenom} donnera son accord à sa première connexion.`}</p>` : ''}
     <div class="actions">
       <button class="bouton bouton--secondaire" data-action="invitation">Générer un code d’invitation parent</button>
-      ${!f.compteServant ? html`<button class="bouton bouton--secondaire" data-action="compte" ${f.consentement.statut !== 'donne' ? 'disabled' : ''}
-          title="${f.consentement.statut !== 'donne' ? 'Nécessite l’autorisation parentale' : ''}">Créer un identifiant enfant</button>` : ''}
+      ${!f.compteServant ? html`<button class="bouton bouton--secondaire" data-action="compte" ${!f.autonome && f.consentement.statut !== 'donne' ? 'disabled' : ''}
+          title="${!f.autonome && f.consentement.statut !== 'donne' ? 'Moins de 15 ans : nécessite l’autorisation parentale' : ''}">Créer son identifiant</button>` : ''}
       ${f.enService
         ? html`<button class="bouton bouton--discret" data-action="arret">Mettre en arrêt (ne sert plus)</button>`
         : html`<button class="bouton" data-action="reprise">Reprise du service</button>`}
@@ -323,7 +334,7 @@ function rendreEquipe(f, user) {
 // ---------------------------------------------------------------- actions
 
 function monterFiche(f) {
-  return (root, { rendre }) => {
+  return (root, { rendre, user }) => {
     // Sur petit écran, la frise des grades défile jusqu'à l'objectif en cours.
     const actuel = root.querySelector('.chemin__etape--actuel');
     if (actuel) actuel.parentElement.scrollLeft = actuel.offsetLeft - actuel.parentElement.clientWidth / 2 + actuel.clientWidth / 2;
@@ -378,19 +389,22 @@ function monterFiche(f) {
       await servants.changerLieu(f.id, new FormData(e.target).get('lieu'));
     }, 'Ville enregistrée.'));
 
+    const moi = !!user && user.role === 'servant' && user.servantId === f.id;
     root.querySelectorAll('[data-action="consentement"]').forEach((b) => b.addEventListener('click', action(async () => {
       const donne = !!b.dataset.donne;
-      const ok = donne
-        ? await confirmer({ titre: 'Donner votre autorisation ?', message: `Vous autorisez la paroisse à enregistrer la progression de ${f.prenom} (nom, prénom, année de naissance, grade et étapes validées). Vous pourrez la retirer à tout moment.`, ok: 'J’autorise' })
-        : await confirmer({ titre: 'Retirer votre autorisation ?', message: `Le suivi de ${f.prenom} sera suspendu.`, ok: 'Retirer', danger: true });
+      const ok = moi
+        ? await confirmer({ titre: 'Retirer ton accord ?', message: 'Le suivi de ta progression sera suspendu. Tu ne verras plus ta fiche tant que tu n’auras pas redonné ton accord.', ok: 'Retirer', danger: true })
+        : donne
+          ? await confirmer({ titre: 'Donner votre autorisation ?', message: `Vous autorisez la paroisse à enregistrer la progression de ${f.prenom} (nom, prénom, année de naissance, grade et étapes validées). Vous pourrez la retirer à tout moment.`, ok: 'J’autorise' })
+          : await confirmer({ titre: 'Retirer votre autorisation ?', message: `Le suivi de ${f.prenom} sera suspendu.`, ok: 'Retirer', danger: true });
       if (!ok) return false;
       await consentement.modifier(f.id, donne);
     }, 'Choix enregistré.')));
     root.querySelectorAll('[data-demande]').forEach((b) => b.addEventListener('click', action(async () => {
       const t = b.dataset.demande;
       const ok = t === 'suppression'
-        ? await confirmer({ titre: 'Supprimer la fiche ?', message: `Toute la progression de ${f.prenom} sera effacée définitivement.`, ok: 'Demander la suppression', danger: true })
-        : await confirmer({ titre: 'Recevoir une copie ?', message: 'Un administrateur vous transmettra toutes les données enregistrées sur cette fiche.', ok: 'Envoyer la demande' });
+        ? await confirmer({ titre: 'Supprimer la fiche ?', message: `Toute la progression ${moi ? 'de ta fiche' : `de ${f.prenom}`} sera effacée définitivement.`, ok: 'Demander la suppression', danger: true })
+        : await confirmer({ titre: 'Recevoir une copie ?', message: `Un administrateur ${moi ? 'te transmettra' : 'vous transmettra'} toutes les données enregistrées sur cette fiche.`, ok: 'Envoyer la demande' });
       if (!ok) return false;
       await demandes.creer(f.id, t);
     }, 'Demande envoyée. Vous serez recontacté·e.')));

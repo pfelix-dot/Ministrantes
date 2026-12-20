@@ -1,7 +1,7 @@
 // Vérifie que le backend simulé applique bien : rôle + lien avec la fiche.
 // Ces mêmes cas serviront de spécification pour les tests du vrai backend.
 import { routes } from '../js/api/mock/server.js';
-import { reset } from '../js/api/mock/db.js';
+import { reset, AUJOURDHUI } from '../js/api/mock/db.js';
 
 const lignes = [];
 let echecs = 0;
@@ -96,6 +96,43 @@ ok('compte enfant possible après autorisation', statut(() => routes['comptesSer
 ok('animateur : ne peut pas donner l’autorisation à la place du parent', statut(() => routes['consentement.modifier'](tAni, { servantId: nouveau, donne: true })) === 403);
 ok('parent : retire son autorisation', statut(() => routes['consentement.modifier'](tNouveauParent, { servantId: nouveau, donne: false })) === 200);
 
+// --- 15 ans et plus : accord personnel, sans parent
+// On ne connaît que l'année de naissance : « 15 ans certains » = né au plus tard en (année − 16).
+const AN = Number(AUJOURDHUI.slice(0, 4));
+const { id: grand } = routes['servants.creer'](tAni, { prenom: 'Fictif', nom: 'Grand', anneeNaissance: AN - 17, parcours: 'servants', lieu: 'lieusaint' });
+const { id: limite } = routes['servants.creer'](tAni, { prenom: 'Fictive', nom: 'Limite', anneeNaissance: AN - 15, parcours: 'capelines', lieu: 'lieusaint' });
+ok('15 ans et plus : statut « accord personnel en attente »', routes['servants.fiche'](tAni, { id: grand }).consentement.statut === 'a_accepter');
+ok('dans l’année des 15 ans : encore considéré·e comme moins de 15 ans', routes['servants.fiche'](tAni, { id: limite }).autonome === false);
+ok('dans l’année des 15 ans : compte refusé sans parent', statut(() => routes['comptesServant.creer'](tAni, { servantId: limite })) === 409);
+ok('parent : ne peut pas créer de compte servant', statut(() => routes['comptesServant.creer'](tPar, { servantId: grand })) === 403);
+const compteGrand = routes['comptesServant.creer'](tAni, { servantId: grand });
+ok('15 ans et plus : compte créé sans autorisation parentale', !!compteGrand.identifiant);
+const tGrand = routes['auth.login'](null, { identifiant: compteGrand.identifiant, motDePasse: compteGrand.motDePasse }).token;
+ok('15 ans et plus : notice demandée à la connexion', routes['auth.moi'](tGrand).noticeRequise === true);
+ok('15 ans et plus sans accord : fiche refusée', statut(() => routes['servants.fiche'](tGrand, { id: grand })) === 403);
+ok('15 ans et plus sans accord : mesFiches refusé', statut(() => routes['servants.mesFiches'](tGrand)) === 403);
+ok('15 ans et plus : ne donne pas son accord pour une autre fiche', statut(() => routes['consentement.modifier'](tGrand, { servantId: 's-01', donne: true })) === 403);
+ok('15 ans et plus : accepte la notice', statut(() => routes['consentement.modifier'](tGrand, { servantId: grand, donne: true })) === 200);
+ok('accord accepté : statut « personnel » avec date et version', (() => { const c = routes['servants.fiche'](tAni, { id: grand }).consentement; return c.statut === 'personnel' && !!c.date && !!c.version; })());
+ok('accord accepté : voit sa fiche', statut(() => routes['servants.fiche'](tGrand, { id: grand })) === 200);
+ok('accord accepté : ne voit toujours pas une autre fiche', statut(() => routes['servants.fiche'](tGrand, { id: 's-01' })) === 403);
+ok('accord accepté : ne peut toujours rien valider', statut(() => routes['acquis.valider'](tGrand, { servantId: grand, competenceId: 'S-POS-01' })) === 403);
+ok('journal : accord personnel tracé', routes['admin.journal'](tAdm, { action: 'notice_acceptee' }).some((j) => j.cible.startsWith(grand)));
+ok('15 ans et plus : demande une copie de SA fiche', statut(() => routes['demandes.creer'](tGrand, { servantId: grand, type: 'export' })) === 200);
+ok('15 ans et plus : pas de demande sur une autre fiche', statut(() => routes['demandes.creer'](tGrand, { servantId: 's-01', type: 'export' })) === 403);
+ok('15 ans et plus : voit ses propres demandes uniquement', routes['demandes.lister'](tGrand).every((d) => d.servantId === grand));
+ok('moins de 15 ans : ne donne pas son accord lui-même', statut(() => routes['consentement.modifier'](tSrv, { servantId: 's-03', donne: true })) === 403);
+ok('moins de 15 ans : ne fait pas de demande RGPD lui-même', statut(() => routes['demandes.creer'](tSrv, { servantId: 's-03', type: 'export' })) === 403);
+ok('15 ans et plus : retire son accord', statut(() => routes['consentement.modifier'](tGrand, { servantId: grand, donne: false })) === 200);
+ok('accord retiré : fiche de nouveau refusée', statut(() => routes['servants.fiche'](tGrand, { id: grand })) === 403);
+ok('accord retiré : peut encore demander la suppression', statut(() => routes['demandes.creer'](tGrand, { servantId: grand, type: 'suppression' })) === 200);
+ok('accord retiré : compté parmi les fiches sans accord', routes['servants.fiche'](tAni, { id: grand }).consentement.statut === 'retire');
+// Hugo (s-14, serv-0903) : compte de démo de plus de 15 ans, sans parent lié
+const tHugo = connecter('serv-0903');
+ok('démo serv-0903 : notice demandée', routes['auth.moi'](tHugo).noticeRequise === true);
+// Raphaël (s-07, 16 ans) : l'autorisation parentale déjà donnée reste valable
+ok('15 ans et plus avec autorisation parentale : pas de notice imposée', routes['auth.moi'](connecter('serv-0710')).noticeRequise === false);
+
 // --- Arrêt / reprise du service et ville
 ok('parent : ne peut pas mettre en arrêt', statut(() => routes['servants.arreter'](tPar, { id: 's-01' })) === 403);
 ok('animateur : met en arrêt', statut(() => routes['servants.arreter'](tAni, { id: nouveau })) === 200);
@@ -152,6 +189,7 @@ ok('droits retirés : plus d’accès à la liste', statut(() => routes['servant
 
 // --- Droits RGPD et admin
 ok('parent : demande d’export sur son enfant', statut(() => routes['demandes.creer'](tPar, { servantId: 's-01', type: 'export' })) === 200);
+ok('parent : ne voit que ses demandes', routes['demandes.lister'](tPar).every((d) => d.demandeur === 'Famille Martinval'));
 ok('parent : pas de demande sur un autre enfant', statut(() => routes['demandes.creer'](tPar, { servantId: 's-03', type: 'export' })) === 403);
 ok('animateur : ne peut pas exporter', statut(() => routes['admin.exporterFiche'](tAni, { servantId: 's-01' })) === 403);
 ok('admin : exporte', statut(() => routes['admin.exporterFiche'](tAdm, { servantId: 's-01' })) === 200);
