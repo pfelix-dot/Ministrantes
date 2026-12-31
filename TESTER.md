@@ -61,7 +61,13 @@ Vous pouvez aussi saisir les identifiants à la main.
 | **Servant** (compte enfant) | `serv-0427` | Fiche de Jules – parcours Servants d’autel |
 | **Capeline** (compte enfant) | `serv-0815` | Fiche d’Inès – parcours Capelines – Servantes de l’assemblée |
 | **Servant + droits d’animateur** | `serv-0710` | Raphaël (16 ans, Cérémoniaire) : sa fiche + les écrans animateur pour les autres |
-| Parent (Raphaël) | `parent.daumier@exemple.invalid` | Raphaël |
+| Parent (Raphaël) | `parent.daumier@exemple.invalid` | Raphaël (accord donné pour ses droits d’animateur) |
+| 2ᵉ parent de Théo | `pere.martinval@exemple.invalid` | Théo : un enfant lié à deux comptes parent |
+| **Servant de plus de 15 ans** | `serv-0903` | Hugo, sans parent : accepte lui-même la notice **et saisit son e-mail (obligatoire)** ; sur sa fiche (animateur), bouton « 18 ans révolus vérifiés » |
+| **Servant de 18 ans** | `serv-0518` | Maxence : notice + choix pour ses parents + **e-mail obligatoire** (`parent.delorme@exemple.invalid`) |
+| **Parent d’une jeune de 16 ans** | `parent.lefranc@exemple.invalid` | Isabelle : « Demander un compte pour Margaux » (sans cette demande, l’animateur ne peut pas créer l’identifiant) |
+| **Servante de 18 ans bloquée** | `serv-0624` | Solène : connexion refusée ; parent `parent.garnier@exemple.invalid` → « fiche bloquée » ; l’admin débloque depuis la fiche |
+| Animatrice invitée | `#/activation?jeton=demo-activation` | Claire : choix du mot de passe + double authentification, puis connexion |
 | Code d’invitation parent | `DEMO-2026` | Création d’un compte parent pour Clémence (capeline) |
 | Code d’invitation parent | `K7QF-2M9D` | Création d’un compte parent pour Matthieu (servant) |
 
@@ -75,6 +81,9 @@ Vous pouvez aussi saisir les identifiants à la main.
 | <http://localhost:8765/?demo=servant> | Connecté en servant (Jules) |
 | <http://localhost:8765/?demo=capeline> | Connecté en capeline (Inès) |
 | <http://localhost:8765/?demo=servant-animateur> | Connecté en servant avec droits d’animateur (Raphaël) |
+| <http://localhost:8765/?demo=servant-15> | Hugo (17-18 ans, sans parent) : notice + e-mail obligatoire |
+| <http://localhost:8765/?demo=servant-18> | Maxence (18 ans attestés) : notice, choix pour ses parents, e-mail obligatoire |
+| <http://localhost:8765/?demo=parent-16> | Isabelle Lefranc, mère de Margaux (16 ans) : demande de compte |
 | Ajouter `&reset=1` | Réinitialise d’abord les données, par ex. `/?reset=1&demo=animateur` |
 
 ---
@@ -89,13 +98,17 @@ Vous pouvez aussi saisir les identifiants à la main.
 | s-04 | Inès Corbière | Capelines | Moissy-Cramayel | Petite Capeline | donnée | compte enfant `serv-0815` |
 | s-05 | Matthieu Laroque | Servants | Lieusaint | Sans grade | en attente | prépare Postulant (1 critère sur 2) |
 | s-06 | Clémence Aubrac | Capelines | Moissy-Cramayel | Postulante | en attente | code `DEMO-2026` |
-| s-07 | Raphaël Daumier | Servants | Lieusaint | Cérémoniaire | en attente | |
-| s-08 | Bérénice Sauvagnat | Capelines | Lieusaint | Capeline d’honneur | en attente | |
+| s-07 | Raphaël Daumier | Servants | Lieusaint | Cérémoniaire | donnée | 16 ans, `serv-0710` avec droits d’animateur (accord de sa mère) |
+| s-08 | Bérénice Sauvagnat | Capelines | Lieusaint | Capeline d’honneur | — | **année des 15 ans**, sans parent : bouton « 15 ans révolus vérifiés » |
 | s-09 | Gaspard Ollivron | Servants | Moissy-Cramayel | Acolyte | en attente | |
 | s-10 | Agathe Pelletan | Capelines | Lieusaint | Novice | en attente | |
 | s-11 | Côme Vasseur | Servants | Moissy-Cramayel | Thuriféraire | en attente | **arrêté** en 2025, date de suppression dépassée |
 | s-12 | Élise Brunerie | Capelines | Lieusaint | Capeline de grâce | en attente | **arrêtée** en juin 2026 |
 | s-13 | Anatole Ravenel | Servants | Moissy-Cramayel | Novice | en attente | |
+| s-14 | Hugo Ternier | Servants | Lieusaint | Acolyte | — | année des 18 ans, **sans parent** : `serv-0903`, e-mail obligatoire |
+| s-15 | Maxence Delorme | Servants | Moissy-Cramayel | Cérémoniaire | (ne vaut plus) | **18 ans attestés** : `serv-0518`, notice + choix pour ses parents + e-mail |
+| s-16 | Solène Garnier | Capelines | Lieusaint | Capeline d’honneur | (ne vaut plus) | 18 ans, pas de choix dans le mois : **compte bloqué** |
+| s-17 | Margaux Lefranc | Capelines | Moissy-Cramayel | Capeline de grâce | donnée | **16 ans, mère liée, pas de compte** : la mère doit le demander |
 
 Les **niveaux** de chaque parcours :
 
@@ -124,6 +137,18 @@ Conseil : commencez chaque scénario par `?reset=1` pour partir de données conn
 - [ ] **Pas de 2FA pour les familles** : se connecter en parent ou en servant → arrivée directe sur la fiche.
 - [ ] **Déconnexion** : bouton « Se déconnecter » → retour à la connexion. Le bouton « Précédent » du
       navigateur ne réaffiche pas les données.
+- [ ] **Appareil partagé** : connecté en parent, fermer l’onglet puis rouvrir l’application → « Bon retour ! »
+      avec le compte, mais le mot de passe est redemandé. « Ce n’est pas moi » → connexion d’un autre compte.
+      En animateur, la 2FA n’est pas redemandée pendant 12 h.
+- [ ] **Mot de passe provisoire** : en animateur, « Créer son identifiant » sur la fiche de Théo, puis se connecter
+      avec cet identifiant → une fenêtre impose de choisir un nouveau mot de passe (Échap ne la ferme pas).
+- [ ] **Mot de passe oublié** : lien sous le formulaire → saisir `parent.martinval@exemple.invalid` → l’e-mail
+      simulé s’affiche avec le lien → nouveau mot de passe. Avec `serv-0427` : le lien part à l’e-mail du parent
+      et le nouveau mot de passe est provisoire. Avec `serv-0903` (sans parent) : rien n’est envoyé, l’animateur
+      réinitialise depuis la fiche (« Mot de passe oublié » → mot de passe provisoire sur papier).
+- [ ] **Codes d’invitation faux** : 5 codes faux de suite → « Trop de codes incorrects » pendant 15 minutes.
+- [ ] **Activation d’un animateur** : `#/activation?jeton=demo-activation` → mot de passe (12 caractères min.)
+      → clé de double authentification → compte actif, connexion avec `nouvelle.animatrice@paroisse.invalid`.
 
 ### B. Animateur / animatrice (`?demo=animateur`)
 
@@ -162,8 +187,8 @@ Conseil : commencez chaque scénario par `?reset=1` pour partir de données conn
 
 - [ ] Page de connexion → « J’ai reçu un code d’invitation (parent) » → code `DEMO-2026`
       → « Fiche concernée : Clémence A. ». Seule l’initiale du nom est affichée.
-- [ ] Saisir un e-mail inventé (ex. `test@exemple.invalid`) et un mot de passe **de moins de 14 caractères**
-      → refusé.
+- [ ] Saisir un prénom, un nom, un téléphone facultatif (fictif : `06 39 98 00 xx`), un e-mail inventé
+      (ex. `test@exemple.invalid`) et un mot de passe **de moins de 14 caractères** → refusé.
 - [ ] Mot de passe de 14 caractères ou plus, **sans cocher** l’autorisation → le formulaire bloque.
 - [ ] Cocher l’autorisation → compte créé, arrivée sur « Mes enfants » avec Clémence et
       « Autorisation parentale donnée ».
@@ -257,13 +282,37 @@ Ouvrez les outils de développement (`F12`), onglet **Réseau**, puis choisissez
       `cache:fiches` a disparu.
 - [ ] **Installation** : dans Chrome ou Edge, l’icône « Installer l’application » apparaît dans la barre d’adresse.
 
+### F2. 15 ans et plus : e-mail, compte demandé par le parent, âges
+
+À faire de préférence **en format téléphone** (`F12` → mode appareil, voir G) et en partant de `&reset=1`.
+
+- [ ] **E-mail obligatoire (sans parent)** — `/?reset=1&demo=servant-15` (Hugo) : l’écran « Avant de commencer » parle de l’e-mail
+      (« obligatoire pour toi ») ; « J’accepte » est refusé tant que l’e-mail est vide. Après validation : sa fiche, bloc
+      « Mon e-mail : … » (modifiable, pas de bouton « Supprimer » car obligatoire).
+- [ ] Se déconnecter, puis se reconnecter **avec l’e-mail** d’Hugo au lieu de `serv-0903`. « Mot de passe oublié ? » avec cet e-mail :
+      le lien part vers son adresse (affichée masquée).
+- [ ] **E-mail à 18 ans (avec parent)** — `/?demo=servant-18` (Maxence) : notice + choix pour ses parents + e-mail obligatoire.
+- [ ] **E-mail facultatif** — un 15-17 ans avec un parent lié voit « (facultatif) » et peut supprimer son e-mail depuis sa fiche.
+- [ ] Côté animateur, sur la fiche d’Hugo : ligne « E-mail : Enregistré par la personne » (jamais l’adresse).
+- [ ] **Compte 15-17 ans demandé par le parent** — `/?reset=1&demo=animateur`, fiche de **Margaux Lefranc** : message
+      « son autorisation prévaut… » et bouton « Créer son identifiant » **grisé**.
+- [ ] `/?demo=parent-16` (Isabelle) → fiche de Margaux → « Demander un compte pour Margaux » → « Demande envoyée ».
+- [ ] Revenir en animateur (`/?demo=animateur`, **sans** `reset`) : « Isabelle Lefranc demande un compte… » et le bouton est actif.
+- [ ] **Sans parent lié** — fiche de **Bérénice** (année des 15 ans) : « 15 ans révolus vérifiés », puis « Créer son identifiant » directement.
+- [ ] **Attester les âges (servant-animateur)** — `/?demo=servant-animateur` (Raphaël) → fiche de Bérénice : pas de bouton,
+      « Un animateur ou une animatrice adulte peut l’attester ».
+- [ ] `/?demo=admin` → Équipe → tableau des comptes servants : colonne **« Attester les âges »** → « Permettre » pour `serv-0710`.
+      Revenir en Raphaël : le bouton « 15 ans révolus vérifiés » apparaît. Retirer les droits d’animateur retire aussi cette permission.
+
 ### G. Affichage mobile
 
 - [ ] `F12` → icône téléphone (mode appareil) → choisir un iPhone ou un Pixel.
-- [ ] Parent et enfant : le menu devient une **barre d’onglets en bas de l’écran** (Mes enfants / Ajouter / Manuel,
-      ou Ma progression / Manuel). Le bouton de déconnexion devient une simple icône en haut à droite.
+- [ ] Parent et enfant : le menu devient une **barre d’onglets en bas de l’écran** (Mes enfants / Ajouter / Manuel / Mon compte,
+      ou Ma progression / Manuel / Mon compte). Le bouton de déconnexion devient une simple icône en haut à droite.
 - [ ] Rien ne déborde à droite ; la frise « chemin » défile d’elle-même jusqu’à l’objectif en cours.
 - [ ] Animateur et admin : le menu reste en haut et défile horizontalement.
+- [ ] Admin → Comptes : sur téléphone, le tableau des comptes servants s’affiche **en cartes** (une par compte),
+      avec les boutons « Téléphones des parents » et « Attester les âges ».
 - [ ] Sur un vrai téléphone du même réseau Wi-Fi : lancer `python3 -m http.server 8765 --bind 0.0.0.0`,
       puis ouvrir `http://<adresse-IP-du-PC>:8765`. Le mode hors ligne et l’installation ne marchent pas
       ainsi : ils exigent HTTPS (ou `localhost`).
@@ -274,9 +323,10 @@ Ouvrez les outils de développement (`F12`), onglet **Réseau**, puis choisissez
 
 Ouvrez **<http://localhost:8765/tests/regles-acces.html>**.
 
-La page vérifie automatiquement 98 règles : qui peut voir quelle fiche, qui peut valider, l’autorisation
-parentale, les codes à usage unique, les droits RGPD, le minimum de 2 admins, etc.
-Le résultat attendu est **« 98/98 réussis »**. Une ligne ✗ signale une règle cassée.
+La page vérifie automatiquement 263 règles : qui peut voir quelle fiche, qui peut valider, l’autorisation
+parentale, les codes à usage unique, les comptes (activation, mot de passe provisoire, oubli, appareil connu),
+l’âge (15 et 18 ans, attestation, blocage), les droits RGPD, le minimum de 2 admins, etc.
+Le résultat attendu est **« 263/263 réussis »**. Une ligne ✗ signale une règle cassée.
 
 > ⚠️ Cette page remet les données de démonstration à zéro.
 

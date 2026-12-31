@@ -12,6 +12,7 @@ import * as animateur from './views/animateur.js';
 import * as admin from './views/admin.js';
 import * as manuel from './views/manuel.js';
 import * as notice from './views/notice.js';
+import * as compte from './views/compte.js';
 
 const EQUIPE = ['animateur', 'admin'];
 const FAMILLE = ['servant', 'parent'];
@@ -21,6 +22,10 @@ const TOUS = ['servant', 'parent', 'animateur', 'admin'];
 const ROUTES = [
   ['/connexion', connexion.vue, null],
   ['/invitation', invitation.vue, null],
+  ['/oubli', compte.oubli, null],
+  ['/reinitialiser', compte.reinitialiser, null],
+  ['/activation', compte.activer, null],
+  ['/compte', compte.monCompte, FAMILLE],
   ['/manuel', manuel.vue, TOUS],
   ['/manuel/:id', manuel.chapitre, TOUS],
   ['/moi', fiche.vueMoi, ['servant']],
@@ -42,8 +47,8 @@ const ACCUEIL = { servant: '#/moi', parent: '#/parent', animateur: '#/animateur'
 
 // [lien, libellé, icône]
 const NAV = {
-  servant: [['#/moi', 'Ma progression', 'etoile'], ['#/manuel', 'Manuel', 'livre']],
-  parent: [['#/parent', 'Mes enfants', 'enfants'], ['#/invitation', 'Ajouter', 'plus'], ['#/manuel', 'Manuel', 'livre']],
+  servant: [['#/moi', 'Ma progression', 'etoile'], ['#/manuel', 'Manuel', 'livre'], ['#/compte', 'Mon compte', 'personne']],
+  parent: [['#/parent', 'Mes enfants', 'enfants'], ['#/invitation', 'Ajouter', 'plus'], ['#/manuel', 'Manuel', 'livre'], ['#/compte', 'Mon compte', 'personne']],
   animateur: [['#/animateur', 'Servants & servantes', 'liste'], ['#/animateur/nouveau', 'Nouvelle fiche', 'plus'], ['#/animateur/insignes', 'Insignes à remettre', 'cadeau'], ['#/manuel', 'Manuel', 'livre']],
   admin: [
     ['#/admin', 'Tableau de bord', 'maison'],
@@ -58,7 +63,7 @@ const NAV = {
 
 // Un compte servant avec droits d'animateur a aussi accès aux écrans animateur.
 const autorise = (user, roles) => roles.includes(user.role) || (user.droitsAnimateur && roles.includes('animateur'));
-const NAV_SERVANT_ANIMATEUR = [['#/moi', 'Ma progression', 'etoile'], ['#/animateur', 'Les autres', 'liste'], ['#/animateur/nouveau', 'Nouvelle fiche', 'plus'], ['#/animateur/insignes', 'Insignes', 'cadeau'], ['#/manuel', 'Manuel', 'livre']];
+const NAV_SERVANT_ANIMATEUR = [['#/moi', 'Ma progression', 'etoile'], ['#/animateur', 'Les autres', 'liste'], ['#/animateur/nouveau', 'Nouvelle fiche', 'plus'], ['#/animateur/insignes', 'Insignes', 'cadeau'], ['#/manuel', 'Manuel', 'livre'], ['#/compte', 'Mon compte', 'personne']];
 
 function trouverRoute(chemin) {
   for (const [motif, vue, roles, enLigne] of ROUTES) {
@@ -89,7 +94,7 @@ function navigation(liens, actif, user) {
 }
 
 function gabarit(user, contenu, chemin) {
-  const liens = !user || user.noticeRequise ? [] : user.droitsAnimateur ? NAV_SERVANT_ANIMATEUR : NAV[user.role];
+  const liens = !user || user.noticeRequise || user.emailRequis || user.changementMdpRequis ? [] : user.droitsAnimateur ? NAV_SERVANT_ANIMATEUR : NAV[user.role];
   // Onglet actif : le lien le plus précis qui contient la page (#/manuel/… → « Manuel »).
   const page = '#' + chemin.split('?')[0];
   const actif = liens.map(([href]) => href).filter((h) => page === h || page.startsWith(h + '/')).sort((a, b) => b.length - a.length)[0];
@@ -119,7 +124,8 @@ async function rendre() {
   user = await auth.moi();
 
   // 15 ans et plus sans accord : seul l'écran de la notice est accessible (le serveur refuse le reste).
-  if (user?.noticeRequise && chemin !== '/notice') return void (location.hash = '#/notice');
+  // (Le mot de passe provisoire passe avant : la fenêtre bloquante s'affiche par-dessus.)
+  if ((user?.noticeRequise || user?.emailRequis) && !user.changementMdpRequis && chemin !== '/notice') return void (location.hash = '#/notice');
   if (chemin === '/' ) return void (location.hash = user ? ACCUEIL[user.role] : '#/connexion');
 
   const route = trouverRoute(chemin.split('?')[0]);
@@ -131,6 +137,8 @@ async function rendre() {
     return void (location.hash = '#/connexion');
   } else if (route.roles && !autorise(user, route.roles)) {
     contenu = html`<section class="carte"><h1>Accès refusé</h1><p>Cette page n’est pas accessible avec votre rôle.</p></section>`;
+  } else if (user?.changementMdpRequis && route.roles) {
+    contenu = html`<section class="carte"><h1>Nouveau mot de passe</h1><p>Choisis ton mot de passe pour continuer.</p></section>`;
   } else if (route.enLigne && !navigator.onLine) {
     contenu = html`<section class="carte"><h1>Connexion requise</h1><p>Les écrans animateur et admin ne fonctionnent qu’en ligne : aucune donnée des servants n’est conservée sur l’appareil.</p></section>`;
   } else {
@@ -149,6 +157,8 @@ async function rendre() {
   etiqueterTableaux(racine);
   document.getElementById('hors-ligne').hidden = navigator.onLine;
   if (monter) monter(document.getElementById('contenu'), { rendre, user });
+  // Mot de passe provisoire : fenêtre bloquante tant qu'il n'est pas remplacé.
+  if (user?.changementMdpRequis) compte.exigerChangementMdp(user, rendre);
 }
 
 document.addEventListener('click', async (e) => {
@@ -167,7 +177,7 @@ async function demarrer() {
   const q = new URLSearchParams(location.search);
   if (MODE_ESQUISSE && q.has('reset')) reinitialiserDemo();
   if (MODE_ESQUISSE && q.get('demo')) {
-    const COMPTES = { admin: 'admin.demo@paroisse.invalid', animateur: 'animateur.demo@paroisse.invalid', parent: 'parent.martinval@exemple.invalid', servant: 'serv-0427', capeline: 'serv-0815', 'servant-animateur': 'serv-0710', 'servant-15': 'serv-0903' };
+    const COMPTES = { admin: 'admin.demo@paroisse.invalid', animateur: 'animateur.demo@paroisse.invalid', parent: 'parent.martinval@exemple.invalid', servant: 'serv-0427', capeline: 'serv-0815', 'servant-animateur': 'serv-0710', 'servant-15': 'serv-0903', 'servant-18': 'serv-0518', 'parent-16': 'parent.lefranc@exemple.invalid' };
     const r = await auth.connexion(COMPTES[q.get('demo')], 'esquisse-demo-2026');
     if (r.mfaRequis) await auth.verifierTotp('000000');
   }
