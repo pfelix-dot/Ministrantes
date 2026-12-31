@@ -27,14 +27,24 @@ export async function vue({ user, query }) {
           <p class="encadre" id="enfant"></p>
           ${connecte
             ? ''
-            : html`<label>Votre e-mail
+            : html`<label>Votre prénom
+                <input name="prenom" required autocomplete="given-name">
+              </label>
+              <label>Votre nom
+                <input name="nom" required autocomplete="family-name">
+              </label>
+              <label>Votre téléphone <small>(facultatif — pour vous prévenir en cas de besoin ; visible uniquement par l’équipe d’animation)</small>
+                <input name="telephone" type="tel" autocomplete="tel" placeholder="06 12 34 56 78">
+              </label>
+              <label>Votre e-mail <small>(pour vous connecter et recevoir un lien si vous oubliez votre mot de passe)</small>
                 <input name="email" type="email" required autocomplete="email">
               </label>
               <label>Choisissez un mot de passe <small>(14 caractères minimum, une phrase facile à retenir convient très bien)</small>
                 <input name="motDePasse" type="password" minlength="14" required autocomplete="new-password">
               </label>`}
+          <p class="encadre" id="consultation" hidden></p>
           <fieldset class="consentement">
-            <legend>Autorisation parentale</legend>
+            <legend id="legende">Autorisation parentale</legend>
             <ul class="infos-rgpd">
               <li><strong>Ce qui est enregistré :</strong> nom, prénom, année de naissance, grade et étapes validées (date et animateur). Pas de photo, d’adresse ni de téléphone.</li>
               <li><strong>Qui le voit :</strong> vous, votre enfant et l’équipe d’animation de la paroisse. Rien n’est transmis à l’extérieur.</li>
@@ -44,7 +54,7 @@ export async function vue({ user, query }) {
             <p><a href="#/connexion" data-action="notice">Lire la notice d’information complète</a> <small>(à rédiger avec le DPO)</small></p>
             <label class="case case--grande">
               <input type="checkbox" name="consentement" required>
-              <span>J’autorise la paroisse à enregistrer ces informations pour suivre la progression de mon enfant.
+              <span id="texte-accord">J’autorise la paroisse à enregistrer ces informations pour suivre la progression de mon enfant.
                 Je suis titulaire de l’autorité parentale.</span>
             </label>
           </fieldset>
@@ -61,6 +71,14 @@ export async function vue({ user, query }) {
           code = lireFormulaire(fCode).code;
           const r = await invitations.verifier(code);
           root.querySelector('#enfant').textContent = `Fiche concernée : ${r.prenom} ${r.initiale} — code valable jusqu’au ${date(r.expireLe)}.`;
+          if (r.mode === 'consultation') {
+            // 15-17 ans qui a déjà donné son propre accord : le parent est rattaché pour consulter la fiche.
+            const c = root.querySelector('#consultation');
+            c.hidden = false;
+            c.textContent = `${r.prenom} a plus de 15 ans et a déjà donné son propre accord : vous serez rattaché·e à sa fiche pour la consulter.`;
+            root.querySelector('#legende').textContent = 'Rattachement à la fiche';
+            root.querySelector('#texte-accord').textContent = `J’ai lu ces informations et je souhaite suivre la progression de ${r.prenom}. Je suis titulaire de l’autorité parentale.`;
+          }
           fCode.hidden = true;
           fCompte.hidden = false;
           root.querySelectorAll('#etapes li').forEach((li, i) => li.classList.toggle('actif', i === 1));
@@ -70,7 +88,7 @@ export async function vue({ user, query }) {
         e.preventDefault();
         const d = lireFormulaire(fCompte);
         try {
-          await invitations.utiliser({ code, email: d.email, motDePasse: d.motDePasse, consentement: d.consentement === 'on' });
+          await invitations.utiliser({ code, email: d.email, motDePasse: d.motDePasse, prenom: d.prenom, nom: d.nom, telephone: d.telephone, consentement: d.consentement === 'on' });
           toast('Autorisation enregistrée. Merci !');
           location.hash = '#/parent';
         } catch (err) { erreur(err); }

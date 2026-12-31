@@ -117,6 +117,7 @@ const TRAITS = {
   sortie: '<path d="M15 4h3.5c.8 0 1.5.7 1.5 1.5v13c0 .8-.7 1.5-1.5 1.5H15"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
   bouclier: '<path d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6z"/><path d="M9 12l2 2 4-4"/>',
   fleche: '<path d="M9 5l7 7-7 7"/>',
+  personne: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/>',
   cadeau: '<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13"/><path d="M12 7C10 3 6.5 4 7.5 6.5 8 7 12 7 12 7zM12 7c2-4 5.5-3 4.5-.5-.5.5-4.5.5-4.5.5z"/>',
   maison: '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h4.5v-5h3v5H18V9.5"/>',
   equipe: '<circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="8.5" r="2.5"/><path d="M2.5 19.5c0-3 2.5-5.5 5.5-5.5s5.5 2.5 5.5 5.5M14 14.3c3.3-.6 6.5 1.7 6.5 5.2"/>',

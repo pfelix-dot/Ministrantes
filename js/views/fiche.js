@@ -6,7 +6,7 @@
 //  - ÉQUIPE (animateur, admin) : liste complète avec les boutons « Valider ».
 // Les boutons affichés dépendent du rôle, mais chaque action est revérifiée par le serveur.
 
-import { servants, acquis, invitations, comptesServant, consentement, demandes } from '../api/index.js';
+import { servants, acquis, invitations, comptesServant, compte, consentement, demandes, droitsAnimateur, admin, MODE_ESQUISSE } from '../api/index.js';
 import { LIEUX } from '../data/lieux.js';
 import { CATEGORIES } from '../data/referentiel.js';
 import { chapitreManuel } from '../data/manuel.js';
@@ -100,7 +100,7 @@ function chemin(f, v) {
 
 function entete(f, user, v) {
   // Le parent peut donner son autorisation, sauf si son enfant de 15 ans et plus a déjà fait son propre choix.
-  const parentSansAccord = user.role === 'parent' && !accordValable(f.consentement.statut) && f.consentement.par !== 'personnel';
+  const parentSansAccord = user.role === 'parent' && !f.majeur && !accordValable(f.consentement.statut) && f.consentement.par !== 'personnel';
   return html`<section class="carte heros">
     <span class="insigne insigne--grand insigne--${f.grade.couleur}"></span>
     <div class="heros__texte">
@@ -180,6 +180,8 @@ function donnees(f, v) {
     <h2>${icone('bouclier')} ${v.tu ? 'Tes données' : 'Données et autorisation'}</h2>
     <p>${CONSENTEMENT[s]}</p>
     ${f.consentement.date ? html`<p class="aide">${accordValable(s) ? 'Donné' : 'Retiré'} le ${date(f.consentement.date)}.</p>` : ''}
+    ${v.tu && f.majeur ? choixParents(f) : ''}
+    ${v.tu && accordValable(s) ? blocEmail(f) : ''}
     ${!v.tu && choixPerso ? html`<p class="aide">À partir de 15 ans, ${f.prenom} donne ou retire son accord personnellement.</p>` : ''}
     <p class="aide">${v.tu
       ? 'Seuls toi, tes parents s’ils sont liés à ta fiche, et l’équipe d’animation voyez cette fiche. Rien n’est transmis à l’extérieur de la paroisse.'
@@ -196,6 +198,64 @@ function donnees(f, v) {
   </section>`;
 }
 
+/** E-mail du compte (15 ans et plus, sur sa propre fiche) : saisi et modifié uniquement par la personne. */
+function blocEmail(f) {
+  return html`<details class="gerer" ${!f.email && f.emailObligatoire ? 'open' : ''}>
+    <summary>Mon e-mail : ${f.email ?? 'aucun'}</summary>
+    <p class="aide">${f.emailObligatoire
+      ? 'Obligatoire pour toi (pas de parent lié à ta fiche, ou 18 ans) : il sert uniquement à récupérer ton compte si tu oublies ton mot de passe.'
+      : 'Facultatif : il sert uniquement à te connecter et à récupérer ton mot de passe. Aucun autre message ne t’est envoyé.'}</p>
+    <form class="formulaire" id="f-email">
+      <label>Adresse e-mail <input name="email" type="email" autocomplete="email" value="${f.email ?? ''}" required></label>
+      <button class="bouton bouton--petit bouton--secondaire" type="submit">Enregistrer</button>
+    </form>
+    ${f.email && !f.emailObligatoire ? html`<button class="bouton bouton--discret" data-action="email-supprimer">Supprimer mon e-mail</button>` : ''}
+  </details>`;
+}
+
+/** Parent : compte de son enfant (demande, mot de passe) et accord pour les droits d'animateur. */
+function compteEnfant(f) {
+  if (f.majeur) return '';
+  const a = f.accordDroitsAnimateur;
+  return html`<section class="carte">
+    <h2>${icone('personne')} Compte de ${f.prenom}</h2>
+    ${f.compteServant
+      ? html`<p>${f.prenom} se connecte avec l’identifiant <strong>${f.compteServant}</strong>.</p>
+        <details class="gerer">
+          <summary>${f.prenom} a oublié son mot de passe</summary>
+          <form id="f-mdp-enfant" class="formulaire">
+            <label>Nouveau mot de passe provisoire <small>(14 caractères minimum)</small>
+              <input name="motDePasse" type="password" minlength="14" required autocomplete="new-password">
+            </label>
+            <p class="aide">À sa prochaine connexion, ${f.prenom} devra le remplacer par un mot de passe à lui ou à elle.</p>
+            <button class="bouton bouton--petit" type="submit">Enregistrer</button>
+          </form>
+        </details>`
+      : f.demandeCompte
+        ? html`<p class="aide">Demande envoyée le ${date(f.demandeCompte.date)} : l’animateur ou l’animatrice créera l’identifiant de ${f.prenom} et vous le remettra.</p>`
+        : accordValable(f.consentement.statut)
+          ? html`<p class="aide">Par défaut, vous suivez ${f.prenom} depuis votre compte. ${f.prenom} peut aussi avoir son propre accès (identifiant sans nom).
+              ${f.autonome ? `Entre 15 et 17 ans, le compte n’est créé que si vous le demandez ; ${f.prenom} acceptera ensuite la notice et pourra ajouter son e-mail.` : ''}</p>
+            <button class="bouton bouton--secondaire" data-action="demander-compte">Demander un compte pour ${f.prenom}</button>`
+          : ''}
+    ${f.compteServant && f.eligibleAnimateur ? html`<h3 class="sous-titre">Droits d’animateur</h3>
+      <p class="aide">${f.prenom} a atteint le grade qui permet d’aider l’équipe : valider les étapes des autres servants et servantes (jamais les siennes).
+        Cela lui donne accès aux fiches des autres enfants ; ${f.prenom} est tenu·e à la confidentialité.</p>
+      ${a
+        ? html`<p><span class="pastille pastille--ok">Accord donné le ${date(a.date)}</span></p>
+          ${a.via === 'parent' ? html`<button class="bouton bouton--discret" data-action="accord-droits">Retirer mon accord</button>` : ''}`
+        : html`<button class="bouton bouton--secondaire" data-action="accord-droits" data-donne="1">J’autorise ${f.prenom} à recevoir les droits d’animateur</button>`}` : ''}
+  </section>`;
+}
+
+/** 18 ans et plus, sur sa propre fiche : choix de l'accès des parents. */
+function choixParents(f) {
+  const c = f.majorite?.choix;
+  if (!c) return '';
+  return html`<p class="aide">Tes parents ${c.parentsVoient ? 'peuvent voir' : 'ne voient plus'} ta fiche.
+    <button class="bouton bouton--lien" data-action="choix-parents" data-voient="${c.parentsVoient ? '' : '1'}">${c.parentsVoient ? 'Ne plus leur montrer' : 'Leur montrer à nouveau'}</button></p>`;
+}
+
 function rendreFamille(f, user) {
   const v = voix(f, user);
   return html`
@@ -210,6 +270,7 @@ function rendreFamille(f, user) {
       </div>
       <aside>
         ${reussites(f, v)}
+        ${user.role === 'parent' ? compteEnfant(f) : ''}
         ${user.role === 'parent' || (v.tu && f.autonome) ? donnees(f, v) : ''}
         ${aideFamille(f, v)}
       </aside>
@@ -284,13 +345,68 @@ function historique(f, { equipe, titre = 'Tous les grades', replie = false }) {
     : html`<section class="carte"><h2>${titre}</h2>${contenu}</section>`;
 }
 
-function panneauEquipe(f) {
+/** 15-17 ans : avec un parent lié, compte seulement sur demande du parent ; sans parent lié, direct. */
+const attendDemandeParent = (f) => f.autonome && !f.majeur && f.parentLie && !f.demandeCompte && !f.compteServant;
+
+/** Alertes et actions liées à l'âge, au compte et aux droits (équipe). */
+function blocAgeEtCompte(f, user) {
+  const adulte = user.role === 'animateur' || user.role === 'admin';
+  const m = f.majorite;
+  const attendDemande = attendDemandeParent(f);
+  const out = [];
+  // Année ambiguë : l'animateur atteste l'âge après avoir vu le jeune et son parent.
+  for (const age of [15, 18]) {
+    if (f.ageIncertain[age]) out.push(html`<p class="encadre">Né·e en ${f.anneeNaissance} : ${f.prenom} a peut-être déjà ${age} ans (seule l’année est connue).
+      ${f.peutAttester
+        ? html`<button class="bouton bouton--petit bouton--secondaire" data-attester="${age}">${age} ans révolus vérifiés</button>`
+        : html`<small>Un animateur ou une animatrice adulte peut l’attester.</small>`}</p>`);
+  }
+  // Passage à 18 ans
+  if (m && !m.compte) out.push(html`<p class="encadre encadre--attention"><strong>${f.prenom} est majeur·e</strong> et n’a pas de compte : créez-le-lui.
+    Il ou elle aura un mois pour accepter la notice et choisir si ses parents voient encore sa fiche.</p>`);
+  if (m?.bloque) out.push(html`<p class="encadre encadre--alerte"><strong>Compte bloqué</strong> depuis le ${date(m.echeance)} : ${f.prenom} n’a pas fait son choix dans le mois suivant ses 18 ans.
+    Ses parents n’ont plus accès à la fiche. Déblocage par un administrateur.
+    ${user.role === 'admin' ? html`<button class="bouton bouton--petit" data-action="debloquer">Débloquer (nouveau délai d’un mois)</button>` : ''}</p>`);
+  else if (m?.echeance) out.push(html`<p class="encadre encadre--attention"><strong>18 ans : notice et choix à faire</strong> avant le ${date(m.echeance)}
+    (${pluriel(Math.max(0, Math.round((new Date(m.echeance) - new Date(f.aujourdhui)) / 864e5)), 'jour', 'jours')}). Prévenez ${f.prenom} : sans réponse, son compte sera bloqué et ses parents n’auront plus accès à sa fiche.</p>`);
+  else if (m?.choix) out.push(html`<p class="aide">Majeur·e : notice acceptée le ${date(m.choix.date)} ; parents ${m.choix.parentsVoient ? 'gardent l’accès' : 'sans accès'} à la fiche.</p>`);
+  // Compte servant
+  if (f.demandeCompte && !f.compteServant) out.push(html`<p class="encadre encadre--attention">${f.demandeCompte.parNom} demande un compte pour ${f.prenom} (le ${date(f.demandeCompte.date)}).</p>`);
+  if (!f.compteServant) {
+    if (!f.autonome && f.consentement.statut !== 'donne') out.push(html`<p class="encadre">Moins de 15 ans : remettez un code d’invitation au parent pour recueillir son autorisation.</p>`);
+    else if (attendDemande) out.push(html`<p class="encadre">15 à 17 ans avec un parent lié : son autorisation prévaut. Le compte sera créé
+      quand le parent l’aura demandé depuis son espace (« Demander un compte »).</p>`);
+    else if (f.autonome && !f.majeur && !f.parentLie) out.push(html`<p class="encadre">15 à 17 ans sans parent lié : créez directement son identifiant.
+      ${f.prenom} acceptera la notice et enregistrera son e-mail (obligatoire) à sa première connexion.</p>`);
+  } else if (f.autonome && !accordValable(f.consentement.statut) && !m) {
+    out.push(html`<p class="encadre">${f.prenom} donnera son accord à sa prochaine connexion.</p>`);
+  }
+  // Droits d'animateur d'un mineur : accord du parent
+  if (f.compteServant && !f.majeur && f.eligibleAnimateur) {
+    const a = f.accordDroitsAnimateur;
+    out.push(a
+      ? html`<p class="aide">Droits d’animateur : accord du parent ${a.via === 'parent' ? `donné par ${a.parNom}` : `recueilli par ${a.parNom}`} le ${date(a.date)}.</p>`
+      : html`<p class="encadre">Droits d’animateur possibles (grade atteint) : l’accord du parent est nécessaire.
+        ${f.parentVisible ? 'Le parent le donne depuis la fiche de son enfant.' : ''}
+        ${!f.parentVisible && adulte ? html`<button class="bouton bouton--petit bouton--secondaire" data-action="accord-recueilli">Accord du parent recueilli</button>` : ''}</p>`);
+  }
+  return out;
+}
+
+function panneauEquipe(f, user) {
+  const attendDemande = attendDemandeParent(f);
+  const adulte = user.role === 'animateur' || user.role === 'admin';
+  const age15 = f.attestations[15] ? ' · 15 ans attestés' : '';
+  const age18 = f.attestations[18] ? ' · 18 ans attestés' : '';
+  const ligneParent = (p) => html`<li>${p.nom}${p.telephone ? html` · <a href="tel:${p.telephone}">${p.telephone.replace(/(\d{2})(?=\d)/g, '$1 ')}</a>` : ''}${p.masque ? html` <small>(n’a plus accès)</small>` : ''}</li>`;
   return html`<section class="carte">
     <h2>Actions</h2>
     <dl class="infos">
-      <dt>Né·e en</dt><dd>${f.anneeNaissance} (${f.age - 1} ou ${f.age} ans)</dd>
-      <dt>Parents liés</dt><dd>${f.parents.length ? f.parents.join(', ') : 'Aucun'}</dd>
+      <dt>Né·e en</dt><dd>${f.anneeNaissance} (${f.age - 1} ou ${f.age} ans)${age15}${age18}</dd>
+      ${adulte ? html`<dt>Parents liés (${f.parents.length})</dt><dd>${f.parents.length ? html`<ul class="contacts">${f.parents.map(ligneParent)}</ul>` : 'Aucun'}</dd>` : ''}
+      ${!adulte && f.parents ? html`<dt>Contacts des parents</dt><dd>${f.parents.length ? html`<ul class="contacts">${f.parents.filter((p) => !p.masque).map(ligneParent)}</ul>` : 'Aucun'}</dd>` : ''}
       <dt>Compte servant</dt><dd>${f.compteServant ?? 'Aucun'}</dd>
+      ${f.compteServant && f.autonome ? html`<dt>E-mail</dt><dd>${f.aUnEmail ? 'Enregistré par la personne' : f.emailObligatoire ? 'Pas encore (obligatoire)' : 'Aucun (facultatif)'}</dd>` : ''}
       <dt>Codes actifs</dt><dd>${f.invitationsActives.length ? f.invitationsActives.map((i) => `${i.code} (→ ${date(i.expireLe)})`).join(', ') : 'Aucun'}</dd>
     </dl>
     <form class="ligne-formulaire" id="f-lieu">
@@ -299,14 +415,12 @@ function panneauEquipe(f) {
       </label>
       <button class="bouton bouton--petit bouton--secondaire" type="submit">Enregistrer</button>
     </form>
-    ${!f.autonome && f.consentement.statut !== 'donne' ? html`<p class="encadre">Moins de 15 ans : remettez un code d’invitation au parent pour recueillir son autorisation.</p>` : ''}
-    ${f.autonome && !accordValable(f.consentement.statut) ? html`<p class="encadre">15 ans et plus : pas besoin des parents. ${f.compteServant
-      ? `${f.prenom} donnera son accord à sa prochaine connexion.`
-      : `Créez son identifiant : ${f.prenom} donnera son accord à sa première connexion.`}</p>` : ''}
+    ${blocAgeEtCompte(f, user)}
     <div class="actions">
-      <button class="bouton bouton--secondaire" data-action="invitation">Générer un code d’invitation parent</button>
-      ${!f.compteServant ? html`<button class="bouton bouton--secondaire" data-action="compte" ${!f.autonome && f.consentement.statut !== 'donne' ? 'disabled' : ''}
-          title="${!f.autonome && f.consentement.statut !== 'donne' ? 'Moins de 15 ans : nécessite l’autorisation parentale' : ''}">Créer son identifiant</button>` : ''}
+      ${!f.majeur ? html`<button class="bouton bouton--secondaire" data-action="invitation">Générer un code d’invitation parent</button>` : ''}
+      ${!f.compteServant ? html`<button class="bouton bouton--secondaire" data-action="compte" ${(!f.autonome && f.consentement.statut !== 'donne') || attendDemande ? 'disabled' : ''}
+          title="${!f.autonome && f.consentement.statut !== 'donne' ? 'Moins de 15 ans : nécessite l’autorisation parentale' : attendDemande ? '15-17 ans : le parent doit demander le compte' : ''}">Créer son identifiant</button>` : ''}
+      ${f.compteServant ? html`<button class="bouton bouton--secondaire" data-action="reinit-mdp">Mot de passe oublié</button>` : ''}
       ${f.enService
         ? html`<button class="bouton bouton--discret" data-action="arret">Mettre en arrêt (ne sert plus)</button>`
         : html`<button class="bouton" data-action="reprise">Reprise du service</button>`}
@@ -327,7 +441,7 @@ function rendreEquipe(f, user) {
         ${objectifEquipe(f, opts)}
         ${historique(f, opts)}
       </div>
-      <aside>${panneauEquipe(f)}</aside>
+      <aside>${panneauEquipe(f, user)}</aside>
     </div>`;
 }
 
@@ -374,9 +488,57 @@ function monterFiche(f) {
         root.querySelector('#papier').innerHTML = html`<div class="papier">
           <p class="papier__titre">Compte de ${f.prenom}</p>
           <p>Identifiant : <strong>${r.identifiant}</strong><br>Mot de passe provisoire : <code>${r.motDePasse}</code></p>
-          <p><small>À remettre en main propre. En cas d’oubli, l’animateur réinitialise le mot de passe.</small></p></div>`.toString();
+          <p><small>À remettre en main propre. À la première connexion, ${f.prenom} choisit son propre mot de passe.
+            En cas d’oubli : ses parents le changent depuis leur espace, ou l’animateur le réinitialise.</small></p></div>`.toString();
       } catch (err) { erreur(err); }
     });
+    root.querySelector('[data-action="reinit-mdp"]')?.addEventListener('click', async () => {
+      if (!(await confirmer({ titre: `Mot de passe oublié par ${f.prenom} ?`, message: 'Un lien sera envoyé à son e-mail ou à celui de ses parents. Sans e-mail, un nouveau mot de passe provisoire s’affichera ici, à lui remettre en main propre.', ok: 'Réinitialiser' }))) return;
+      try {
+        const r = await comptesServant.reinitialiser(f.id);
+        root.querySelector('#papier').innerHTML = (r.mode === 'papier'
+          ? html`<div class="papier"><p class="papier__titre">Nouveau mot de passe de ${f.prenom}</p>
+              <p>Identifiant : <strong>${r.identifiant}</strong><br>Mot de passe provisoire : <code>${r.motDePasse}</code></p>
+              <p><small>À remettre en main propre ; à changer à la prochaine connexion.</small></p></div>`
+          : html`<div class="papier"><p class="papier__titre">Lien envoyé par e-mail</p>
+              <ul>${r.envois.map((e) => html`<li>À ${e.a}${MODE_ESQUISSE ? html` — <a href="${e.lien}">(esquisse) ouvrir le lien</a>` : ''}</li>`)}</ul></div>`).toString();
+      } catch (err) { erreur(err); }
+    });
+    root.querySelectorAll('[data-attester]').forEach((b) => b.addEventListener('click', action(async () => {
+      const age = Number(b.dataset.attester);
+      if (!(await confirmer({ titre: `${f.prenom} a ${age} ans révolus ?`, message: `Confirmez avoir vérifié avec ${f.prenom} et son parent que son anniversaire des ${age} ans est passé. Cette attestation est enregistrée à votre nom dans le journal.`, ok: `Oui, ${age} ans révolus` }))) return false;
+      await servants.attesterAge(f.id, age);
+    }, 'Âge attesté.')));
+    root.querySelector('[data-action="debloquer"]')?.addEventListener('click', action(async () => {
+      if (!(await confirmer({ titre: `Débloquer le compte de ${f.prenom} ?`, message: `${f.prenom} aura un nouveau mois pour accepter la notice et faire son choix pour ses parents.`, ok: 'Débloquer' }))) return false;
+      await admin.debloquerMajeur(f.id);
+    }, 'Compte débloqué.'));
+    root.querySelector('[data-action="accord-recueilli"]')?.addEventListener('click', action(async () => {
+      if (!(await confirmer({ titre: 'Accord du parent recueilli ?', message: `Confirmez que le parent de ${f.prenom} accepte qu’il ou elle reçoive les droits d’animateur (accès aux fiches des autres enfants). Enregistré à votre nom dans le journal.`, ok: 'Oui, le parent est d’accord' }))) return false;
+      await droitsAnimateur.accordRecueilli(f.id);
+    }, 'Accord enregistré.'));
+    // ---- parent
+    root.querySelector('[data-action="demander-compte"]')?.addEventListener('click', action(async () => {
+      if (!(await confirmer({ titre: `Un compte pour ${f.prenom} ?`, message: `${f.prenom} pourra se connecter seul·e avec un identifiant sans nom (serv-XXXX), sans e-mail. L’animateur ou l’animatrice le créera et vous le remettra.`, ok: 'Demander' }))) return false;
+      await comptesServant.demander(f.id);
+    }, 'Demande envoyée à l’équipe.'));
+    root.querySelector('#f-mdp-enfant')?.addEventListener('submit', action(async (e) => {
+      await comptesServant.motDePasseParParent(f.id, new FormData(e.target).get('motDePasse'));
+    }, `Mot de passe provisoire enregistré : transmettez-le à ${f.prenom}.`));
+    root.querySelector('[data-action="accord-droits"]')?.addEventListener('click', action(async (e) => {
+      const donne = !!e.currentTarget.dataset.donne;
+      const ok = donne
+        ? await confirmer({ titre: 'Donner votre accord ?', message: `${f.prenom} pourra, si l’administrateur le décide, valider les étapes des autres servants et servantes et voir leurs fiches. La double authentification lui sera demandée.`, ok: 'J’autorise' })
+        : await confirmer({ titre: 'Retirer votre accord ?', message: `${f.prenom} perdra immédiatement ses droits d’animateur.`, ok: 'Retirer', danger: true });
+      if (!ok) return false;
+      await droitsAnimateur.accordParent(f.id, donne);
+    }, 'Choix enregistré.'));
+    // ---- majeur·e : accès des parents
+    root.querySelector('[data-action="choix-parents"]')?.addEventListener('click', action(async (e) => {
+      const voient = !!e.currentTarget.dataset.voient;
+      if (!(await confirmer({ titre: voient ? 'Montrer ta fiche à tes parents ?' : 'Ne plus montrer ta fiche à tes parents ?', ok: 'Confirmer' }))) return false;
+      await consentement.choixMajorite(f.id, voient);
+    }, 'Choix enregistré.'));
     root.querySelector('[data-action="arret"]')?.addEventListener('click', action(async () => {
       if (!(await confirmer({ titre: `${f.prenom} ne sert plus ?`, message: 'Plus aucune étape ne pourra être validée. Sans reprise du service, la fiche sera supprimée automatiquement dans un an.', ok: 'Mettre en arrêt', danger: true }))) return false;
       await servants.arreter(f.id);
@@ -400,6 +562,11 @@ function monterFiche(f) {
       if (!ok) return false;
       await consentement.modifier(f.id, donne);
     }, 'Choix enregistré.')));
+    root.querySelector('#f-email')?.addEventListener('submit', action((e) => compte.email(new FormData(e.target).get('email')), 'E-mail enregistré.'));
+    root.querySelector('[data-action="email-supprimer"]')?.addEventListener('click', action(async () => {
+      if (!(await confirmer({ titre: 'Supprimer ton e-mail ?', message: 'En cas d’oubli du mot de passe, il faudra passer par tes parents ou ton animateur.', ok: 'Supprimer', danger: true }))) return false;
+      await compte.email('');
+    }, 'E-mail supprimé.'));
     root.querySelectorAll('[data-demande]').forEach((b) => b.addEventListener('click', action(async () => {
       const t = b.dataset.demande;
       const ok = t === 'suppression'

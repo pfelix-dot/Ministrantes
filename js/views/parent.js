@@ -4,6 +4,12 @@ import { html, date, progression, icone, pluriel, accordValable } from '../ui.js
 const STATUT = { en_attente: 'En cours', traitee: 'Traitée' };
 
 function carteEnfant(e) {
+  // Enfant majeur·e qui n'a pas fait son choix dans le mois : fiche bloquée, seul le prénom reste visible.
+  if (e.bloque) return html`<section class="carte enfant">
+    <h2>${e.prenom}</h2>
+    <p class="encadre encadre--alerte"><strong>Fiche bloquée.</strong> ${e.prenom} a 18 ans et n’a pas encore accepté la notice
+      ni choisi si vous pouvez voir sa fiche. Parlez-lui-en, puis demandez le déblocage à un administrateur de la paroisse.</p>
+  </section>`;
   const accord = accordValable(e.consentement);
   return html`<a class="carte carte--lien enfant" href="#/fiche/${e.id}">
     <div class="enfant__haut">
@@ -15,7 +21,9 @@ function carteEnfant(e) {
       </div>
       ${icone('fleche', 'enfant__fleche')}
     </div>
-    ${!accord
+    ${!accord && e.majeur
+      ? html`<p class="encadre encadre--attention">${e.prenom} a 18 ans : c’est à lui ou à elle d’accepter la notice et de choisir si vous voyez encore sa fiche.</p>`
+      : !accord
       ? html`<p class="encadre encadre--attention"><strong>Action requise :</strong> votre autorisation est nécessaire pour suivre ${e.prenom}.</p>`
       : e.prochain
         ? html`<div class="enfant__objectif">

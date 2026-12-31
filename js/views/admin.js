@@ -12,7 +12,14 @@ const LIBELLES_JOURNAL = {
   notice_acceptee: 'Accord personnel donné (15 ans et plus)', notice_retiree: 'Accord personnel retiré (15 ans et plus)',
   demande_export: 'Demande de copie', demande_suppression: 'Demande de suppression', export: 'Export de fiche',
   suppression: 'Suppression de fiche', purge_conservation: 'Suppression (fin de conservation)',
-  invitation_animateur: 'Invitation animateur', droits_animateur_donnes: 'Droits d’animateur donnés', droits_animateur_retires: 'Droits d’animateur retirés', desactivation_compte: 'Désactivation de compte', reactivation_compte: 'Réactivation de compte',
+  invitation_animateur: 'Invitation animateur', activation_compte: 'Activation de compte (animateur)', totp_configure: 'Double authentification configurée',
+  demande_reinitialisation: 'Mot de passe oublié (demande)', reinitialisation_mdp: 'Réinitialisation du mot de passe', changement_mdp: 'Changement de mot de passe',
+  modification_compte: 'Modification de compte parent', echec_code_invitation: 'Code d’invitation incorrect',
+  avis_parent_compte: 'Avis du parent recueilli (ancien circuit)', demande_compte_servant: 'Demande de compte par le parent',
+  attestation_age: 'Attestation d’âge', attestation_ages_permise: 'Servant-animateur : peut attester les âges', attestation_ages_retiree: 'Servant-animateur : ne peut plus attester les âges',
+  email_enregistre: 'E-mail enregistré (compte servant)', email_supprime: 'E-mail supprimé (compte servant)', choix_majorite: 'Choix à 18 ans (notice, accès des parents)', deblocage_majeur: 'Déblocage d’un compte majeur',
+  accord_droits_animateur: 'Accord du parent : droits d’animateur', retrait_accord_droits_animateur: 'Retrait de l’accord : droits d’animateur',
+  telephones_visibles: 'Téléphones des parents visibles', telephones_masques: 'Téléphones des parents masqués', droits_animateur_donnes: 'Droits d’animateur donnés', droits_animateur_retires: 'Droits d’animateur retirés', desactivation_compte: 'Désactivation de compte', reactivation_compte: 'Réactivation de compte',
 };
 
 // ---------------------------------------------------------------- tableau de bord
@@ -59,7 +66,7 @@ export async function comptes() {
             <td>${u.nomAffiche}</td><td>${u.identifiant}</td>
             <td>${u.role === 'admin' ? 'Admin' : 'Animateur·rice'}</td>
             <td>${u.totp ? html`<span class="pastille pastille--ok">Activée</span>` : html`<span class="pastille pastille--attente">À configurer</span>`}</td>
-            <td>${!u.actif ? 'Désactivé' : u.invitationEnvoyee ? `Invité le ${date(u.invitationEnvoyee)}` : 'Actif'}</td>
+            <td>${!u.actif ? 'Désactivé' : u.invitationEnvoyee ? html`Invité le ${date(u.invitationEnvoyee)}${u.lienActivation ? html`<br><small><a href="${u.lienActivation}">(esquisse) lien d’activation</a></small>` : ''}` : 'Actif'}</td>
             <td><button class="bouton bouton--petit bouton--secondaire" data-basculer="${u.id}">${u.actif ? 'Désactiver' : 'Réactiver'}</button></td>
           </tr>`)}</tbody>
         </table>
@@ -70,18 +77,30 @@ export async function comptes() {
         <p class="aide">Un servant à partir du grade de <strong>Thuriféraire</strong>, ou une servante à partir du grade de <strong>Capeline d’honneur</strong>, peut recevoir les droits d’animateur sur son compte servant (il suffit que toutes les étapes du grade soient validées, sans attendre la remise de l’insigne).
           Il ou elle garde sa fiche en lecture (« Ma progression ») et peut faire progresser <strong>les autres</strong>,
           jamais valider ses propres étapes (il ou elle peut seulement se remettre son insigne lors de la cérémonie). La double authentification devient obligatoire et la personne doit se reconnecter.
+          <strong>Avant 18 ans, l’accord du parent est nécessaire</strong> : le parent le donne depuis la fiche de son enfant (ou l’équipe le note s’il n’a pas de compte).
+          Les téléphones des parents ne lui sont visibles que si vous le permettez (enfants confiés à un servant-animateur sans animateur adulte).
+          De même, il ou elle ne peut attester un âge (année des 15 ou des 18 ans) que si vous le permettez.
           Pour créer un compte servant, utilisez « Créer un identifiant enfant » sur sa fiche.</p>
         <div class="tableau-conteneur">
           <table class="tableau">
-            <thead><tr><th>Identifiant</th><th>Servant·e</th><th>Grade</th><th>Droits d’animateur</th><th></th></tr></thead>
+            <thead><tr><th>Identifiant</th><th>Servant·e</th><th>Grade</th><th>Accord du parent</th><th>Droits d’animateur</th><th></th><th>Téléphones des parents</th><th>Attester les âges</th></tr></thead>
             <tbody>${comptesServants.length ? comptesServants.map((c) => html`<tr>
-              <td><code>${c.identifiant}</code></td><td>${c.servant}</td><td>${c.grade}</td>
+              <td><code>${c.identifiant}</code></td><td><a href="#/fiche/${c.servantId}">${c.servant}</a></td><td>${c.grade}</td>
+              <td>${c.accordParent === 'inutile' ? html`<small>Majeur·e</small>` : c.accordParent === 'donne' ? html`<span class="pastille pastille--ok">Donné</span>` : html`<span class="pastille pastille--attente">À recueillir</span>`}</td>
               <td>${c.droitsAnimateur ? html`<span class="pastille pastille--ok">Oui</span>` : html`<span class="pastille pastille--arret">Non</span>`}</td>
-              <td>${c.droitsAnimateur || c.eligible
+              <td>${c.droitsAnimateur || (c.eligible && c.accordParent !== 'manquant')
                 ? html`<button class="bouton bouton--petit ${c.droitsAnimateur ? 'bouton--secondaire' : ''}" data-droits="${c.id}" data-actif="${c.droitsAnimateur ? '' : '1'}">
                 ${c.droitsAnimateur ? 'Retirer les droits' : 'Donner les droits'}</button>`
-                : html`<span class="aide">Étapes de ${c.gradeMin ?? '—'} à valider d’abord</span>`}</td>
-            </tr>`) : html`<tr><td colspan="5">Aucun compte servant.</td></tr>`}</tbody>
+                : c.eligible
+                  ? html`<span class="aide">Accord du parent à recueillir (fiche de l’enfant)</span>`
+                  : html`<span class="aide">Étapes de ${c.gradeMin ?? '—'} à valider d’abord</span>`}</td>
+              <td>${c.droitsAnimateur
+                ? html`<button class="bouton bouton--petit bouton--secondaire" data-telephones="${c.id}" data-actif="${c.voirTelephones ? '' : '1'}">${c.voirTelephones ? 'Masquer' : 'Rendre visibles'}</button>`
+                : html`<small>—</small>`}</td>
+              <td>${c.droitsAnimateur
+                ? html`<button class="bouton bouton--petit bouton--secondaire" data-ages="${c.id}" data-actif="${c.attesterAges ? '' : '1'}">${c.attesterAges ? 'Retirer' : 'Permettre'}</button>`
+                : html`<small>—</small>`}</td>
+            </tr>`) : html`<tr><td colspan="8">Aucun compte servant.</td></tr>`}</tbody>
           </table>
         </div>
       </section>
@@ -91,7 +110,7 @@ export async function comptes() {
         <form id="f-inviter" class="formulaire">
           <label>Nom affiché <input name="nom" required placeholder="ex. Claire D."></label>
           <label>E-mail <input name="email" type="email" required></label>
-          <p class="aide">Un lien d’activation est envoyé par e-mail. À la première connexion : mot de passe (12 caractères min.) et configuration de la double authentification.</p>
+          <p class="aide">Un lien d’activation (valable 7 jours) est envoyé par e-mail : la personne y choisit son mot de passe (12 caractères min.) et configure la double authentification.</p>
           <button class="bouton" type="submit">Envoyer l’invitation</button>
         </form>
       </section>`,
@@ -99,8 +118,24 @@ export async function comptes() {
       root.querySelector('#f-inviter').addEventListener('submit', async (e) => {
         e.preventDefault();
         const d = lireFormulaire(e.target);
-        try { await admin.inviterAnimateur(d.email, d.nom); toast('Invitation envoyée (simulation).'); rendre(); } catch (err) { erreur(err); }
+        try { await admin.inviterAnimateur(d.email, d.nom); toast('Invitation envoyée (simulation : le lien est affiché dans le tableau).'); rendre(); } catch (err) { erreur(err); }
       });
+      root.querySelectorAll('[data-telephones]').forEach((b) => b.addEventListener('click', async () => {
+        const actif = !!b.dataset.actif;
+        const ok = await confirmer(actif
+          ? { titre: 'Rendre visibles les téléphones des parents ?', message: 'Ce compte servant pourra voir le nom et le téléphone des parents sur les fiches des autres enfants, pour les prévenir en cas de besoin.', ok: 'Rendre visibles' }
+          : { titre: 'Masquer les téléphones des parents ?', ok: 'Masquer' });
+        if (!ok) return;
+        try { await admin.voirTelephones(b.dataset.telephones, actif); rendre(); } catch (err) { erreur(err); }
+      }));
+      root.querySelectorAll('[data-ages]').forEach((b) => b.addEventListener('click', async () => {
+        const actif = !!b.dataset.actif;
+        const ok = await confirmer(actif
+          ? { titre: 'Permettre d’attester les âges ?', message: 'Ce compte servant pourra confirmer qu’un jeune a eu ses 15 ou ses 18 ans pendant l’année ambiguë (après avoir vérifié avec lui et son parent). Chaque attestation est tracée au journal.', ok: 'Permettre' }
+          : { titre: 'Retirer cette permission ?', ok: 'Retirer' });
+        if (!ok) return;
+        try { await admin.attesterAges(b.dataset.ages, actif); rendre(); } catch (err) { erreur(err); }
+      }));
       root.querySelectorAll('[data-basculer]').forEach((b) => b.addEventListener('click', async () => {
         try { await admin.basculerCompte(b.dataset.basculer); rendre(); } catch (err) { erreur(err); }
       }));

@@ -527,3 +527,11 @@ div.heros__alerte p { margin: 0; flex: 1 1 260px; }
   .menu-mobile { display: block; position: sticky; top: 0; z-index: 6; box-shadow: 0 2px 8px rgb(0 0 0 / 15%); }
   .contenu--bas ~ .hors-ligne { bottom: 4.6rem; }
 }
+
+/* ---- comptes : double authentification, contacts, mot de passe provisoire */
+.qr-factice { width: 160px; height: 160px; margin: .6rem auto; display: grid; place-content: center; text-align: center; border: 2px dashed var(--bord); border-radius: 10px; color: var(--gris); font-size: .9rem; }
+.cle-secrete { text-align: center; }
+.cle-secrete code { font-size: 1.05rem; letter-spacing: .05em; word-break: break-all; }
+.contacts { list-style: none; padding: 0; margin: 0; }
+.contacts li + li { margin-top: .2rem; }
+.dialogue--mdp .formulaire { margin: 0; }

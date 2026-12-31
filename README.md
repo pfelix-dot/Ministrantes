@@ -42,10 +42,14 @@ Le bouton « Réinitialiser les données de démo » remet la base fictive à z�
 | Servant | `serv-0427` | sa propre fiche (Jules, parcours Servants d’autel) |
 | Capeline | `serv-0815` | sa propre fiche (Inès, parcours Capelines) |
 | Servant avec droits d’animateur | `serv-0710` | Raphaël : sa fiche (« Ma progression ») + les écrans animateur pour **les autres** |
-| Code d’invitation | `DEMO-2026` | parcours « création du compte parent + autorisation » |
+| Servant de plus de 15 ans | `serv-0903` | Hugo, sans parent : accepte lui-même la notice |
+| Servant de 18 ans | `serv-0518` | Maxence : notice et choix « mes parents voient ma fiche » (avant le 04/01/2027) |
+| Servante de 18 ans bloquée | `serv-0624` | Solène : délai d’un mois dépassé, connexion refusée ; son parent `parent.garnier@exemple.invalid` voit « fiche bloquée » |
+| Animatrice invitée | lien `#/activation?jeton=demo-activation` | activation : mot de passe + double authentification |
+| Code d’invitation | `DEMO-2026` | parcours « création du compte parent (prénom, nom, téléphone) + autorisation » |
 
 Tests des règles d’accès (rôle + lien avec la fiche) : ouvrir
-<http://localhost:8765/tests/regles-acces.html> (125 cas). ⚠️ Cette page remet aussi à zéro les données de démo.
+<http://localhost:8765/tests/regles-acces.html> (263 cas). ⚠️ Cette page remet aussi à zéro les données de démo.
 
 ## Structure
 
